@@ -15,6 +15,8 @@ import {
 } from '../core';
 import { AUDIO_CHANNELS as A } from '../shared/audioBridge';
 import { now } from '../shared/clock';
+import type { Levels, ViewState } from '../shared/view';
+import { demoFrame, demoLevel } from './demo';
 import { briefingDue, dayStamp, shiftTime } from './briefing';
 import { EngineHost } from './engineHost';
 import { parseLink } from './links';
@@ -36,20 +38,6 @@ export interface AppPaths {
   out: string;
 }
 
-/** What the island and the stage draw. */
-export interface ViewState {
-  state: VoiceState;
-  subtitles: Subtitles;
-  followUpProgress: number;
-  /** A problem or a download worth showing when nothing else is going on. */
-  notice: string | null;
-}
-
-export interface Levels {
-  input: number;
-  output: number;
-}
-
 /** Maps decibels to the 0…1 level the orb uses. */
 export function level(db: number): number {
   return Math.min(1, Math.max(0, (db + 55) / 40));
@@ -64,6 +52,8 @@ export class AppModel implements ConversationEffects {
   view: ViewState = { state: 'offline', subtitles: subtitles({ status: 'Conectando' }), followUpProgress: 0, notice: null };
   /** Called whenever `view` changes. */
   onView: (view: ViewState) => void = () => {};
+  /** Called after a preference changes. */
+  onPrefs: () => void = () => {};
   /** Set by the interface layer; until then the tray falls back to simpler actions. */
   ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void } | null = null;
 
@@ -188,7 +178,16 @@ export class AppModel implements ConversationEffects {
     if (before.pushToTalk !== this.prefs.pushToTalk || before.pushToTalkKey !== this.prefs.pushToTalkKey) this.updateHotkey();
     if (before.voice !== this.prefs.voice || before.voiceSpeed !== this.prefs.voiceSpeed) void this.loadVoice();
     if (before.microphone !== this.prefs.microphone) this.startCapture();
+    if (
+      before.sessionKey !== this.prefs.sessionKey ||
+      before.openclawArgs.join('\0') !== this.prefs.openclawArgs.join('\0') ||
+      before.openclawCommand.join('\0') !== this.prefs.openclawCommand.join('\0')
+    ) {
+      this.bridge.configure(this.prefs.sessionKey, this.prefs.openclawArgs);
+      this.bridge.restart();
+    }
     this.refreshTray();
+    this.onPrefs();
   }
 
   shiftBriefing(minutes: number): void {
@@ -373,6 +372,39 @@ export class AppModel implements ConversationEffects {
   setLaunchAtLogin(on: boolean): void {
     app.setLoginItemSettings({ openAtLogin: on });
     this.refreshTray();
+    this.onPrefs();
+  }
+
+  logFile(): string {
+    return this.logger.file;
+  }
+
+  // MARK: - Demo
+
+  /** `--demo`: cycles the island and the stage through every state with canned text. No mic, no OpenClaw. */
+  startDemo(): void {
+    this.logger.write('demo mode');
+    this.tray = new TrayMenu(this.paths.resources, {
+      talk: () => {},
+      stop: () => {},
+      setWake: () => {},
+      setPushToTalk: () => {},
+      setLaunchAtLogin: () => {},
+      toggleStage: () => this.ui?.toggleStage(),
+      reconnect: () => {},
+      openSettings: () => this.ui?.openSettings(),
+      openLog: () => void shell.openPath(this.logger.file),
+      quit: () => app.quit(),
+    });
+    const began = now();
+    this.ticker = setInterval(() => {
+      const t = now() - began;
+      this.levels.input = this.levels.output = demoLevel(t);
+      const view = demoFrame(t);
+      this.view = view;
+      this.onView(view);
+      this.refreshTray();
+    }, 50);
   }
 
   open(url: string): void {

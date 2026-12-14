@@ -20,12 +20,17 @@ Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica 
 - «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, reconectar con OpenClaw, ajustes y registro.
+- Mientras habláis, una isla negra cuelga del borde superior de la pantalla. Muestra el orbe, lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
+- Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
+- Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
+- **Modo clase**: una ventana grande con el orbe y subtítulos para proyectar. Doble clic o F11 para pantalla completa; espacio para hablar.
 - Abrir la app otra vez desde el menú Inicio también la pone a escuchar.
+
+Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw; `--stage` abre el modo clase.
 
 ## Configuración
 
-`%APPDATA%\VOLM Voice\config.json` se crea en el primer arranque. Tiene los mismos campos que en el Mac, más estos:
+Casi todo se cambia en **Ajustes…** (menú de la bandeja) y se aplica al momento. Por debajo está `%APPDATA%\VOLM Voice\config.json`, que se crea en el primer arranque. Tiene los mismos campos que en el Mac, más estos:
 
 | Campo | Para qué |
 | --- | --- |
@@ -59,6 +64,11 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 - `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos.
 - `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Piper.
 - `src/renderer/audio`: una ventana oculta que captura el micrófono y reproduce la voz con el mismo audio de Chromium. Así el cancelador de eco sabe qué quitar.
+- `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. El orbe es el shader del prototipo en GLSL (WebGL 2).
+
+## Tipografía
+
+Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usan Segoe UI y Cascadia Mono. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. El que tenga «Mono» en el nombre se usa para el texto monoespaciado.
 
 Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`.
 
@@ -75,4 +85,5 @@ npm run typecheck
 npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
 npm start           # la app de verdad
 npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
+npx electron . --demo --stage   # la interfaz sola, con texto de ejemplo
 ```

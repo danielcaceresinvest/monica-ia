@@ -43,7 +43,7 @@ export class OpenClawBridge {
   private readonly spawn: typeof nodeSpawn;
   private readonly platform: NodeJS.Platform;
 
-  constructor(private readonly options: BridgeOptions) {
+  constructor(private options: BridgeOptions) {
     this.spawn = options.spawn ?? nodeSpawn;
     this.platform = options.platform ?? process.platform;
     this.delay = options.backoff ?? 1000;
@@ -52,6 +52,12 @@ export class OpenClawBridge {
   start(): void {
     this.stopped = false;
     void this.launch();
+  }
+
+  /** New session key or arguments; they take effect at the next launch (call restart). */
+  configure(sessionKey: string, extraArgs: string[]): void {
+    this.options.sessionKey = sessionKey;
+    this.options.extraArgs = extraArgs;
   }
 
   restart(): void {

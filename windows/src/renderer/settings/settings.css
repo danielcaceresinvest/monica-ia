@@ -1,0 +1,144 @@
+:root {
+  color-scheme: light dark;
+  --fg: #1b1a18;
+  --muted: #6b6760;
+  --line: rgba(0, 0, 0, 0.1);
+  --field: #fff;
+  --bg: #f4f2ee;
+  --accent: #e2231a;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e5e1d7;
+    --muted: #9b968c;
+    --line: rgba(255, 255, 255, 0.1);
+    --field: #232220;
+    --bg: #151412;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+form {
+  padding: 8px 24px 24px;
+}
+
+section {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+section:last-child {
+  border-bottom: 0;
+}
+
+h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+
+.row.top {
+  align-items: flex-start;
+}
+
+.row > span:first-child {
+  flex: none;
+  width: 190px;
+  text-align: right;
+  color: var(--muted);
+}
+
+.row.top > span:first-child {
+  padding-top: 6px;
+}
+
+input[type='text'],
+select,
+textarea {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+
+output {
+  flex: none;
+  width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+button:hover {
+  border-color: var(--muted);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stepper output {
+  width: 48px;
+  text-align: center;
+}
+
+.buttons {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.hint {
+  margin: 6px 0 0 200px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
