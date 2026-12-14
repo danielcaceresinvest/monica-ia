@@ -26,7 +26,7 @@ const node = {
 };
 
 const targets = [
-  { ...node, entryPoints: { main: 'src/main/index.ts', engine: 'src/engine/index.ts', 'models-cli': 'src/main/modelsCli.ts' }, outdir: out },
+  { ...node, entryPoints: { main: 'src/main/index.ts', engine: 'src/engine/index.ts', 'models-cli': 'src/main/modelsCli.ts', 'extract-worker': 'src/main/extractWorker.ts' }, outdir: out },
   {
     ...node,
     entryPoints: Object.fromEntries(

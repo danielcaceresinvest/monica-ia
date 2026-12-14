@@ -1,8 +1,10 @@
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { Worker } from 'node:worker_threads';
+import * as tar from 'tar';
+import bunzip2 from 'unbzip2-stream';
 
 const RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 
@@ -107,16 +109,13 @@ export function isInstalled(root: string, spec: ModelSpec): boolean {
 
 export type Fetch = (url: string) => Promise<Response>;
 
-/** Unpacks a .tar.bz2 with the system tar. On Windows that is System32\tar.exe (bsdtar), never Git's GNU tar, which reads "C:" as a host. */
-export function extractTarBz2(archive: string, into: string, platform: NodeJS.Platform = process.platform): Promise<void> {
-  const tar = platform === 'win32' ? path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-  return new Promise((resolve, reject) => {
-    const child = spawn(tar, ['-xjf', archive, '-C', into], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-    let err = '';
-    child.stderr.on('data', (d: Buffer) => (err += d.toString()));
-    child.on('error', reject);
-    child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error(`tar exited ${code}: ${err.trim()}`))));
-  });
+/**
+ * Unpacks a .tar.bz2 in JavaScript. Windows 10's System32\tar.exe has no built-in bzip2 (it looks for
+ * an outside `bzip2 -d`), so the system tar cannot be trusted there. Entries never land outside `into`.
+ */
+export async function extractTarBz2(archive: string, into: string): Promise<void> {
+  fs.mkdirSync(into, { recursive: true });
+  await pipeline(fs.createReadStream(archive), bunzip2(), tar.x({ cwd: into }));
 }
 
 /**
@@ -163,6 +162,10 @@ export class ModelManager {
       }
     });
     await pipeline(body, fs.createWriteStream(part));
+    if (received < total * 0.99 && response.headers.get('content-length')) {
+      fs.rmSync(part, { force: true });
+      throw new Error(`download of ${spec.folder} stopped at ${received} of ${total} bytes`);
+    }
     fs.renameSync(part, archive);
     this.log(`model downloaded in ${Math.round((Date.now() - started) / 1000)} s: ${(received / 1048576).toFixed(0)} MB`);
     try {
@@ -174,4 +177,26 @@ export class ModelManager {
     this.log(`model ready: ${spec.folder}`);
     return modelDir(this.root, spec);
   }
+}
+
+/** Runs extractTarBz2 in a worker thread (the built extract-worker.js), giving up after `timeoutMs`. */
+export function extractInWorker(script: string, timeoutMs = 10 * 60_000): (archive: string, into: string) => Promise<void> {
+  return (archive, into) =>
+    new Promise((resolve, reject) => {
+      const worker = new Worker(script, { workerData: { archive, into } });
+      const timer = setTimeout(() => {
+        void worker.terminate();
+        reject(new Error(`unpacking ${path.basename(archive)} took over ${Math.round(timeoutMs / 60_000)} min`));
+      }, timeoutMs);
+      worker.once('message', (msg: { ok: boolean; message?: string }) => {
+        clearTimeout(timer);
+        void worker.terminate();
+        if (msg.ok) resolve();
+        else reject(new Error(msg.message));
+      });
+      worker.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
 }

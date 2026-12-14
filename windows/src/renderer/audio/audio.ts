@@ -24,6 +24,11 @@ function decibels(samples: Float32Array): number {
 
 let captureContext: AudioContext | null = null;
 let micStream: MediaStream | null = null;
+/** The latest settings; retries always use these, never the ones of the attempt that failed. */
+let latest: AudioStartConfig = { microphone: '' };
+/** Each start is numbered; an attempt that is no longer the latest cleans up after itself and stops. */
+let attempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function pickDevice(name: string): Promise<string | undefined> {
   if (!name) return undefined;
@@ -32,11 +37,32 @@ async function pickDevice(name: string): Promise<string | undefined> {
   return devices.find((d) => d.kind === 'audioinput' && d.label.toLowerCase().includes(wanted))?.deviceId;
 }
 
+function retry(ms: number): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void startCapture(latest);
+  }, ms);
+}
+
 async function startCapture(config: AudioStartConfig): Promise<void> {
+  latest = config;
+  const mine = ++attempt;
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
   await stopCapture();
+  let stream: MediaStream | null = null;
+  let context: AudioContext | null = null;
+  const stale = () => {
+    if (mine === attempt) return false;
+    stream?.getTracks().forEach((t) => t.stop());
+    void context?.close().catch(() => {});
+    return true;
+  };
   try {
     const deviceId = await pickDevice(config.microphone);
-    const stream = await navigator.mediaDevices.getUserMedia({
+    if (stale()) return;
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: true,
         // Chromium's noise suppressor can swallow the first word after a quiet room, often her name.
@@ -46,15 +72,18 @@ async function startCapture(config: AudioStartConfig): Promise<void> {
         ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       },
     });
-    micStream = stream;
+    if (stale()) return;
     const track = stream.getAudioTracks()[0];
     // The context runs at the recognizer's rate; Chromium resamples the mic with a proper filter.
-    const context = new AudioContext({ sampleRate: 16_000, latencyHint: 'interactive' });
-    captureContext = context;
+    context = new AudioContext({ sampleRate: 16_000, latencyHint: 'interactive' });
     await context.audioWorklet.addModule('capture-worklet.js');
+    if (stale()) return;
+    micStream = stream;
+    captureContext = context;
     const source = context.createMediaStreamSource(stream);
     const node = new AudioWorkletNode(context, 'capture', { processorOptions: { chunk: CHUNK } });
     node.port.onmessage = (event: MessageEvent<Float32Array>) => {
+      if (mine !== attempt) return;
       const samples = event.data;
       volm.chunk(samples, now(), decibels(samples));
     };
@@ -63,15 +92,20 @@ async function startCapture(config: AudioStartConfig): Promise<void> {
     mute.gain.value = 0;
     source.connect(node).connect(mute).connect(context.destination);
     track.addEventListener('ended', () => {
+      if (mine !== attempt) return;
       volm.log('mic track ended, restarting');
-      setTimeout(() => void startCapture(config), 2000);
+      retry(2000);
     });
     volm.status('mic-ok', `${track.label || 'micrófono'} at ${context.sampleRate} Hz`);
   } catch (error) {
+    if (stale()) return;
+    stream?.getTracks().forEach((t) => t.stop());
+    void context?.close().catch(() => {});
     const err = error as DOMException;
     const denied = err?.name === 'NotAllowedError' || err?.name === 'SecurityError';
     volm.status(denied ? 'mic-denied' : 'mic-failed', `${err?.name ?? 'Error'}: ${err?.message ?? String(error)}`);
-    if (!denied) setTimeout(() => void startCapture(config), 5000);
+    // Denied: the user may turn access on in Windows Settings, so keep checking, just less often.
+    retry(denied ? 10_000 : 5000);
   }
 }
 
