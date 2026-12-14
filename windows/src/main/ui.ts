@@ -132,6 +132,7 @@ export class Interface {
 
   private viewChanged(view: ViewState): void {
     for (const win of this.windows()) win.webContents.send(U.view, view);
+    if (this.island.isDestroyed()) return;
     if (isOpen(view)) {
       if (this.hideTimer) clearTimeout(this.hideTimer);
       this.hideTimer = null;
@@ -144,7 +145,7 @@ export class Interface {
       // Let the closing animation play, then take the window away so it never sits over anything.
       this.hideTimer = setTimeout(() => {
         this.hideTimer = null;
-        if (!isOpen(this.model.view)) {
+        if (!isOpen(this.model.view) && !this.island.isDestroyed()) {
           this.island.setIgnoreMouseEvents(true, { forward: true });
           this.island.hide();
         }
