@@ -33,5 +33,6 @@ describe.skipIf(!fs.existsSync(path.join(kroko, 'encoder.onnx')))('streaming rec
     expect(final!.start).toBeLessThan(clockStart + 0.5);
     expect(final!.end).toBeGreaterThan(clockStart + 2);
     expect(final!.end).toBeLessThan(clockStart + 3.2);
-  });
+    // Loading the 155 MB model takes about 2 s, but well over 5 s on a busy machine.
+  }, 60_000);
 });
