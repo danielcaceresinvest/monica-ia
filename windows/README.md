@@ -4,6 +4,8 @@ Mónica en Windows. Dices «Mónica», le hablas en español y te contesta con v
 
 Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
+<p align="center"><img src="docs/isla.png" width="430" alt="La isla de Mónica con una tarjeta de confirmación para enviar un correo"></p>
+
 ## Requisitos
 
 - Windows 10 (1809) o Windows 11, de 64 bits.
@@ -24,6 +26,8 @@ Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica 
 - Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
 - **Modo clase**: una ventana grande con el orbe y subtítulos para proyectar. Doble clic o F11 para pantalla completa; espacio para hablar.
+
+  <img src="docs/modo-clase.png" width="560" alt="Modo clase: el orbe grande y la respuesta de Mónica en subtítulos">
 - Abrir la app otra vez desde el menú Inicio también la pone a escuchar.
 
 Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw; `--stage` abre el modo clase.
