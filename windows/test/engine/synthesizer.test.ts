@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type OfflineTtsLike, SentenceSynthesizer, type SpeechPCM } from '../../src/engine/synthesizer';
 
 function fakeTts(fail = false) {
@@ -17,7 +17,8 @@ function fakeTts(fail = false) {
   return { tts, texts };
 }
 
-const flush = () => new Promise((r) => setTimeout(r, 40));
+// Waits for the synthesizer's output instead of a fixed time, which a busy machine can overrun.
+const until = (check: () => void) => vi.waitFor(check, { timeout: 5000, interval: 5 });
 
 describe('sentence synthesizer', () => {
   it('makes audio for each sentence in order', async () => {
@@ -26,7 +27,7 @@ describe('sentence synthesizer', () => {
     const s = new SentenceSynthesizer(tts, 1, 1, (p) => out.push(p), () => {});
     s.speak({ id: 1, gen: 0, text: 'Hola.' });
     s.speak({ id: 2, gen: 0, text: 'Adiós, amigo.' });
-    await flush();
+    await until(() => expect(out).toHaveLength(2));
     expect(texts).toEqual(['Hola.', 'Adiós, amigo.']);
     expect(out.map((p) => [p.id, p.samples.length])).toEqual([
       [1, 50],
@@ -43,7 +44,7 @@ describe('sentence synthesizer', () => {
     s.stop(1);
     s.speak({ id: 3, gen: 0, text: 'Vieja.' });
     s.speak({ id: 4, gen: 1, text: 'Nueva.' });
-    await flush();
+    await until(() => expect(out).toHaveLength(2));
     expect(texts).toEqual(['Primera.', 'Nueva.']);
     expect(out.map((p) => [p.id, p.samples.length])).toEqual([
       [1, 0],
@@ -57,7 +58,7 @@ describe('sentence synthesizer', () => {
     const logs: string[] = [];
     const s = new SentenceSynthesizer(tts, 1, 1, (p) => out.push(p), (m) => logs.push(m));
     s.speak({ id: 1, gen: 0, text: 'Hola.' });
-    await flush();
+    await until(() => expect(out).toHaveLength(1));
     expect(out[0].samples.length).toBe(0);
     expect(logs[0]).toMatch(/tts failed/);
   });
