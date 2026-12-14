@@ -45,6 +45,10 @@ h2 {
   font-weight: 600;
 }
 
+.row[hidden] {
+  display: none;
+}
+
 .row {
   display: flex;
   align-items: center;

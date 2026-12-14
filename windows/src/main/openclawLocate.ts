@@ -97,7 +97,11 @@ export async function locateOpenClaw(configured: string[] | undefined, le: Locat
     ...pathDirs(le.env, le.platform),
     '/opt/homebrew/bin',
     '/usr/local/bin',
+    '/usr/bin',
     path.posix.join(le.home, '.local', 'bin'),
+    // npm's usual prefix for global installs without sudo, and Volta's.
+    path.posix.join(le.home, '.npm-global', 'bin'),
+    path.posix.join(le.home, '.volta', 'bin'),
   ];
   for (const dir of posix) {
     const file = path.posix.join(dir, 'openclaw');

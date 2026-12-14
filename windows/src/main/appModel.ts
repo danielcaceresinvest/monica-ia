@@ -43,6 +43,13 @@ export function level(db: number): number {
   return Math.min(1, Math.max(0, (db + 55) / 40));
 }
 
+/** Where to turn the microphone on, in each system's own words. */
+const MIC_DENIED: Partial<Record<NodeJS.Platform, string>> = {
+  win32: 'Sin permiso de micrófono · Configuración › Privacidad › Micrófono',
+  darwin: 'Sin permiso de micrófono · Ajustes del Sistema › Privacidad › Micrófono',
+  linux: 'Sin acceso al micrófono · revisa la entrada en los ajustes de sonido',
+};
+
 /** Wires audio, recognition, OpenClaw and the voice together around the conversation controller. */
 export class AppModel implements ConversationEffects {
   readonly store: SettingsStore;
@@ -342,7 +349,7 @@ export class AppModel implements ConversationEffects {
       if (`${kind} ${message}` !== lastMic) this.logger.write(`mic: ${kind} ${message}`);
       lastMic = `${kind} ${message}`;
       if (kind === 'mic-ok') this.setNotice('mic', null);
-      else if (kind === 'mic-denied') this.setNotice('mic', 'Sin permiso de micrófono · Configuración › Privacidad › Micrófono');
+      else if (kind === 'mic-denied') this.setNotice('mic', MIC_DENIED[process.platform] ?? 'Sin permiso de micrófono');
       else this.setNotice('mic', 'No puedo usar el micrófono · reintentando');
     });
     ipcMain.on(A.log, (_e, message: string) => this.logger.write(`audio: ${message}`));

@@ -4,7 +4,7 @@ Asistente de voz para macOS. Dices «Mónica», le hablas en español y te conte
 
 El reconocimiento de voz y la síntesis se hacen en tu Mac. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
-> **¿Usas Windows?** Hay una versión para Windows en [`windows/`](windows/README.md), con la misma conversación, la isla, el orbe y el modo clase.
+> **¿Usas Windows o Linux?** Hay una versión para los dos en [`windows/`](windows/README.md), con la misma conversación, la isla, el orbe y el modo clase.
 
 ## Requisitos
 
@@ -26,6 +26,14 @@ open ~/Applications/"VOLM Voice.app"
 La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz. Mónica aparece en la barra de menús.
 
 `make-cert.sh` crea un certificado autofirmado «VOLM Dev» en tu llavero. Es opcional: sin él la app se firma ad hoc y macOS vuelve a pedir los permisos tras cada compilación.
+
+### Instalador para compartir
+
+```bash
+./build.sh --dmg   # build/VOLM-Voice-<versión>.dmg, para Apple Silicon e Intel
+```
+
+El `.dmg` no instala nada en tu Mac ni lleva las fuentes de pago. Quien lo reciba arrastra VOLM Voice a Aplicaciones. La app no está notarizada por Apple, así que la primera vez macOS la bloquea: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
 
 ## Uso
 

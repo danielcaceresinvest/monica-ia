@@ -9,6 +9,11 @@ const form = document.getElementById('settings') as HTMLFormElement;
 const fields = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-key]')];
 const launch = document.getElementById('launch-at-login') as HTMLInputElement;
 const briefingTime = document.getElementById('briefing-time') as HTMLOutputElement;
+
+// Rows that only work on some systems: holding a key needs Windows, opening at login is not on Linux.
+const system = /Windows/.test(navigator.userAgent) ? 'windows' : /Mac OS/.test(navigator.userAgent) ? 'mac' : 'linux';
+for (const row of document.querySelectorAll<HTMLElement>('[data-only]')) row.hidden = row.dataset.only !== system;
+for (const row of document.querySelectorAll<HTMLElement>('[data-not]')) row.hidden = row.dataset.not === system;
 let filling = false;
 
 function showValue(field: HTMLInputElement): void {

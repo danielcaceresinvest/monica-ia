@@ -13,7 +13,7 @@ app.commandLine.appendSwitch('enable-features', 'ChromeWideEchoCancellation');
 // Development hooks: a separate profile, and the fake OpenClaw instead of the real one.
 // On a Mac the native app already owns "VOLM Voice"; this build must never touch its config.json.
 const profile =
-  process.env.VOLM_USER_DATA ?? (process.platform === 'win32' ? null : path.join(app.getPath('appData'), 'VOLM Voice (Electron)'));
+  process.env.VOLM_USER_DATA ?? (process.platform === 'darwin' ? path.join(app.getPath('appData'), 'VOLM Voice (Electron)') : null);
 if (profile) {
   app.setPath('userData', profile);
   app.setAppLogsPath(path.join(profile, 'logs'));
@@ -31,13 +31,19 @@ function asciiModelsDir(dir: string): string {
   return path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'VOLM Voice', 'models');
 }
 
+function localDataDir(): string | null {
+  if (process.platform === 'win32') return process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'VOLM Voice') : null;
+  if (process.platform === 'linux') return path.join(process.env.XDG_DATA_HOME || path.join(app.getPath('home'), '.local', 'share'), 'volm-voice');
+  return null;
+}
+
 function paths(): AppPaths {
   const userData = app.getPath('userData');
-  const local = process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'VOLM Voice') : userData;
+  const local = localDataDir() ?? userData;
   return {
     userData,
     logs: app.getPath('logs'),
-    // Models are big; on Windows they go to the local (not roaming) profile.
+    // Models are big: the local (not roaming) profile on Windows, ~/.local/share on Linux.
     models: process.env.VOLM_MODELS_DIR ?? asciiModelsDir(path.join(local, 'models')),
     resources: app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(__dirname, '..', 'resources'),
     out: __dirname,

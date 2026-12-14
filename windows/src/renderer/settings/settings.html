@@ -15,8 +15,8 @@
         <label class="row"><span>Sigue escuchando</span><input type="range" data-key="followUpSeconds" min="3" max="20" step="1" /><output data-unit=" s"></output></label>
         <label class="row"><span>Si ella pregunta</span><input type="range" data-key="followUpQuestionSeconds" min="5" max="30" step="1" /><output data-unit=" s"></output></label>
         <label class="row"><span>Espera un «¿lo hago?»</span><input type="range" data-key="confirmSeconds" min="8" max="40" step="1" /><output data-unit=" s"></output></label>
-        <label class="row"><span>Micrófono</span><input type="text" data-key="microphone" placeholder="El predeterminado de Windows" /></label>
-        <div class="row">
+        <label class="row"><span>Micrófono</span><input type="text" data-key="microphone" placeholder="El predeterminado del sistema" /></label>
+        <div class="row" data-only="windows">
           <span>Mantener para hablar</span>
           <input type="checkbox" data-key="pushToTalk" />
           <select data-key="pushToTalkKey"></select>
@@ -50,14 +50,14 @@
       <section>
         <h2>OpenClaw</h2>
         <label class="row"><span>Sesión</span><input type="text" data-key="sessionKey" /></label>
-        <label class="row"><span>Comando</span><input type="text" data-key="openclawCommand" data-kind="argv" placeholder="Se busca solo (Windows o WSL)" /></label>
+        <label class="row"><span>Comando</span><input type="text" data-key="openclawCommand" data-kind="argv" placeholder="Se busca solo" /></label>
         <label class="row"><span>Argumentos extra</span><input type="text" data-key="openclawArgs" data-kind="argv" placeholder="--url wss://… --token-file C:\…" /></label>
         <p class="hint">El comando y los argumentos se separan por espacios; usa comillas para rutas con espacios. Los cambios se aplican al reconectar.</p>
       </section>
 
       <section>
         <h2>General</h2>
-        <label class="row"><span>Abrir al iniciar sesión</span><input type="checkbox" id="launch-at-login" /></label>
+        <label class="row" data-not="linux"><span>Abrir al iniciar sesión</span><input type="checkbox" id="launch-at-login" /></label>
         <div class="row">
           <span>Enlaces volm-voice://</span>
           <button type="button" id="copy-key">Copiar la clave</button>

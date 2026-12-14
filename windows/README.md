@@ -1,12 +1,14 @@
-# VOLM Voice para Windows
+# VOLM Voice para Windows y Linux
 
-Mónica en Windows. Dices «Mónica», le hablas en español y te contesta con voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
+Mónica en Windows y Linux. Dices «Mónica», le hablas en español y te contesta con voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
 
-Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
+Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
 <p align="center"><img src="docs/isla.png" width="430" alt="La isla de Mónica con una tarjeta de confirmación para enviar un correo"></p>
 
 ## Requisitos
+
+### Windows
 
 - Windows 10 (1809) o Windows 11, de 64 bits.
 - **OpenClaw**, de una de estas dos formas:
@@ -17,19 +19,40 @@ Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica 
 - Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
 - Unos 400 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
 
+### Linux
+
+- Ubuntu 22.04 o posterior, Debian 12 o cualquier distribución que instale paquetes `.deb`, en x64 o ARM64.
+- **OpenClaw** con `openclaw` en el PATH, en `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin` o `~/.volta/bin`. Si lo tienes en otro sitio (por ejemplo, con nvm), pon la ruta en Ajustes › OpenClaw › Comando.
+- Un escritorio con compositor (GNOME, KDE…) para que la isla sea transparente, y la extensión AppIndicator en GNOME para ver el icono de la bandeja.
+- Unos 400 MB libres. Los modelos se descargan en `~/.local/share/volm-voice/models`.
+
+La tecla para hablar solo funciona en Windows. En Linux se habla diciendo «Mónica» o con «Hablar con Mónica» en la bandeja. Tampoco hay «Abrir al iniciar sesión»: añade `volm-voice` a las aplicaciones de inicio de tu escritorio.
+
 ## Instalación
 
-Genera el instalador en un PC con Windows (el instalador lleva el motor de voz compilado para Windows, así que no se puede generar desde un Mac):
+Los instaladores se generan desde cualquier sistema (Windows, Mac o Linux). Cada uno lleva el motor de voz de su plataforma, que `scripts/native.mjs` descarga antes de empaquetar:
 
-```powershell
+```bash
 cd windows
 npm install
-npm run dist
+npm run dist:win     # dist/VOLM-Voice-0.1.0-setup.exe
+npm run dist:linux   # dist/VOLM-Voice-0.1.0-amd64.deb y dist/VOLM-Voice-0.1.0-arm64.deb
 ```
 
-Sale `windows\dist\VOLM-Voice-0.1.0-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
+### Windows
+
+Abre `VOLM-Voice-0.1.0-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
 
 Para desinstalar, ve a Configuración › Aplicaciones. Los modelos se quedan en `%LOCALAPPDATA%\VOLM Voice\models` y los ajustes en `%APPDATA%\VOLM Voice`; bórralos a mano si no vas a volver a usar Mónica.
+
+### Linux
+
+```bash
+sudo apt install ./VOLM-Voice-0.1.0-amd64.deb   # o el de arm64
+volm-voice
+```
+
+Queda en el menú de aplicaciones como VOLM Voice, y registra los enlaces `volm-voice://`. Para desinstalar: `sudo apt remove volm-voice`. Los ajustes están en `~/.config/VOLM Voice` y los modelos en `~/.local/share/volm-voice`.
 
 ## Uso
 
@@ -86,7 +109,7 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 
 ## Tipografía
 
-Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usan Segoe UI y Cascadia Mono. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. El que tenga «Mono» en el nombre se usa para el texto monoespaciado.
+Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usan Segoe UI y Cascadia Mono. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. El que tenga «Mono» en el nombre se usa para el texto monoespaciado. Los instaladores nunca las incluyen.
 
 Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`.
 
