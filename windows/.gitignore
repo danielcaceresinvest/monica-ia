@@ -3,3 +3,9 @@ out/
 dist/
 models/
 *.log
+
+# Licensed typefaces: never commit them.
+resources/fonts/*.otf
+resources/fonts/*.ttf
+resources/fonts/*.woff
+resources/fonts/*.woff2

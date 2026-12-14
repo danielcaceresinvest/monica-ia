@@ -61,7 +61,7 @@ function copyStatic() {
   fs.mkdirSync(dest, { recursive: true });
   for (const page of pages) {
     for (const file of fs.readdirSync(path.join(root, 'src/renderer', page))) {
-      if (/\.(html|css|svg|png)$/.test(file)) fs.copyFileSync(path.join(root, 'src/renderer', page, file), path.join(dest, file));
+      if (/\.(html|svg|png)$/.test(file)) fs.copyFileSync(path.join(root, 'src/renderer', page, file), path.join(dest, file));
     }
   }
 }

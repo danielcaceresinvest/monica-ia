@@ -4,13 +4,7 @@ import type { SpeechPCM } from '../../engine/synthesizer';
 import { now } from '../../shared/clock';
 import type { AudioBridge, AudioStartConfig } from '../../shared/audioBridge';
 
-declare global {
-  interface Window {
-    volm: AudioBridge;
-  }
-}
-
-const volm = window.volm;
+const volm = (window as unknown as { volm: AudioBridge }).volm;
 const CHUNK = 512; // 32 ms at 16 kHz
 
 function decibels(samples: Float32Array): number {

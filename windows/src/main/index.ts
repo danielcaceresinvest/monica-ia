@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import path from 'node:path';
 import { AppModel, type AppPaths } from './appModel';
+import { Interface } from './ui';
 import { SCHEME, linkFromArgv } from './links';
 import { Log } from './log';
 
@@ -81,7 +82,10 @@ if (!app.requestSingleInstanceLock()) {
     const p = paths();
     const log = new Log(p.logs);
     model = new AppModel(p, log);
-    model.start();
+    const ui = new Interface(model, p, log.write);
+    if (process.argv.includes('--demo')) model.startDemo();
+    else model.start();
+    if (process.argv.includes('--stage')) ui.toggleStage();
     const first = linkFromArgv(process.argv);
     if (first) pendingLinks.push(first);
     for (const url of pendingLinks.splice(0)) model.open(url);

@@ -1,0 +1,39 @@
+// The island at the top of the screen. It only opens while a conversation is going on.
+import '../../ui/base.css';
+import './island.css';
+import type { VoiceState } from '../../core';
+import { Conversation, connectOrb, volm } from '../../ui/view';
+
+const island = document.getElementById('island')!;
+const conversation = new Conversation(island.querySelector('.content')!);
+const orb = connectOrb(island.querySelector('canvas.orb')!);
+
+const isOpen = (state: VoiceState) => state !== 'idle' && state !== 'offline';
+
+volm.onView((view) => {
+  orb.mode = view.state;
+  orb.ring = view.followUpProgress;
+  island.classList.toggle('is-open', isOpen(view.state));
+  conversation.update(view);
+});
+
+// The window ignores the mouse except over the island itself, so the desktop below stays usable.
+let inside = false;
+window.addEventListener('mousemove', (event) => {
+  const rect = island.getBoundingClientRect();
+  const now = island.classList.contains('is-open') && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY <= rect.bottom;
+  if (now !== inside) {
+    inside = now;
+    volm.hover(inside);
+  }
+});
+window.addEventListener('mouseleave', () => {
+  if (inside) {
+    inside = false;
+    volm.hover(false);
+  }
+});
+
+island.addEventListener('click', () => volm.tap());
+
+volm.ready();
