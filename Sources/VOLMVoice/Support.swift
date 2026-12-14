@@ -50,6 +50,8 @@ struct Settings: Codable {
     var briefingPrompt = "Dame el resumen de la mañana: mi agenda de hoy, los correos importantes sin leer y el tiempo. Breve."
     /// Secret that `volm-voice://ask` and `volm-voice://say` links must carry, so a web page cannot talk to Mónica.
     var urlKey = ""
+    /// Ask GitHub once a day for a newer version (release builds only).
+    var checkUpdates = true
 
     static let url: URL = {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/VOLM Voice", isDirectory: true)
@@ -81,6 +83,7 @@ struct Settings: Codable {
         briefingMinute = try c.decodeIfPresent(Int.self, forKey: .briefingMinute) ?? d.briefingMinute
         briefingPrompt = try c.decodeIfPresent(String.self, forKey: .briefingPrompt) ?? d.briefingPrompt
         urlKey = try c.decodeIfPresent(String.self, forKey: .urlKey) ?? d.urlKey
+        checkUpdates = try c.decodeIfPresent(Bool.self, forKey: .checkUpdates) ?? d.checkUpdates
     }
 
     static func load() -> Settings {

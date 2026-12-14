@@ -182,6 +182,13 @@ struct SettingsView: View {
             row("Qué le pido") {
                 TextField("", text: $model.prefs.briefingPrompt, axis: .vertical).lineLimit(2...3)
             }
+
+            Divider()
+            Text("Actualizaciones").font(.headline)
+            row("Buscar versiones nuevas") {
+                Toggle("", isOn: $model.prefs.checkUpdates).labelsHidden()
+                Button("Buscar ahora") { model.openUpdate(check: true) }
+            }
         }
         .padding(22)
         .frame(width: 560)

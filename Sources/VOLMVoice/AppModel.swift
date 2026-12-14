@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import AVFoundation
 import ServiceManagement
 import Speech
@@ -15,6 +16,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     @Published var pushToTalk: Bool { didSet { if prefs.pushToTalk != pushToTalk { prefs.pushToTalk = pushToTalk }; updateHotkey() } }
     @Published var launchAtLogin: Bool = SMAppService.mainApp.status == .enabled
     @Published private(set) var stageOpen = false
+    /// A newer version waiting to be installed, for the menu.
+    @Published private(set) var updateAvailable: String?
     /// Everything in `config.json`. Changes are saved and applied as they happen.
     @Published var prefs = Settings.load() { didSet { prefs.save(); applyPrefs() } }
 
@@ -38,6 +41,9 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private var briefingTimer: Timer?
     private let settingsWindow = SettingsWindowController()
     private let cerebroWindow = CerebroWindowController()
+    private let updateWindow = UpdateWindowController()
+    private var updateSink: AnyCancellable?
+    private var updateTimer: Timer?
     private lazy var stage: StageController = {
         let stage = StageController { [unowned self] in
             StageView(vm: self.islandModel, orb: self.orb, onTap: { [weak self] in self?.orbTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
@@ -93,6 +99,20 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
 
         bridge.start()
         cerebroWindow.vm.onBrainChanged = { [weak self] in self?.reconnect() }
+        updateSink = updateWindow.updater.$state.sink { [weak self] state in
+            switch state {
+            case .available(let r), .downloading(let r, _): self?.updateAvailable = r.version
+            default: self?.updateAvailable = nil
+            }
+        }
+        // Release builds look for updates: shortly after starting, then once a day.
+        if updateWindow.updater.automatic {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.checkForUpdates() }
+            updateTimer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkForUpdates() }
+            }
+        }
+        if CommandLine.arguments.contains("--update") { openUpdate(check: true) }
         if CommandLine.arguments.contains("--cerebro") { openCerebro() }
         // If Mónica still cannot reach OpenClaw after a few seconds, offer the brain setup when OpenClaw
         // is missing, not set up or without a model. A working but slow OpenClaw is left alone.
@@ -280,6 +300,21 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     func openLog() { NSWorkspace.shared.open(Log.url) }
     func openSettings() { settingsWindow.show(model: self) }
     func openCerebro() { cerebroWindow.show() }
+
+    /// The update window; `check` asks GitHub again first.
+    func openUpdate(check: Bool) {
+        updateWindow.show()
+        if check { Task { await updateWindow.updater.check() } }
+    }
+
+    /// The automatic check: opens the window for a version the user has not put off.
+    private func checkForUpdates() {
+        guard prefs.checkUpdates else { return }
+        let updater = updateWindow.updater
+        Task {
+            if let release = await updater.check(), release.version != updater.postponed { updateWindow.show() }
+        }
+    }
 
     /// The ✓ and ✕ under a "¿lo hago?" card. Saying it works too.
     private func answerCard(_ yes: Bool) {
