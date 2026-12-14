@@ -1,0 +1,123 @@
+/* The island hangs from the top edge of the screen, like the Mac one hangs from the notch. */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+}
+
+#island {
+  --ear: 7px;
+  --radius: 11px;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 120px;
+  transform: translateX(-50%);
+  padding: 0 var(--ear);
+  opacity: 0;
+  transition:
+    width var(--close),
+    opacity var(--close);
+}
+
+#island.is-open {
+  --ear: 12px;
+  --radius: 32px;
+  width: 430px;
+  opacity: 1;
+  transition:
+    width var(--morph),
+    opacity 160ms ease-out;
+}
+
+/* Small concave corners where the island meets the screen edge. */
+.ear {
+  position: absolute;
+  top: 0;
+  width: var(--ear);
+  height: var(--ear);
+  transition:
+    width var(--settle),
+    height var(--settle);
+}
+
+.ear.left {
+  left: 0;
+  background: radial-gradient(circle at 0 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+
+.ear.right {
+  right: 0;
+  background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
+}
+
+.body {
+  background: #000;
+  border-radius: 0 0 var(--radius) var(--radius);
+  transition: border-radius var(--settle);
+  overflow: hidden;
+}
+
+canvas.orb {
+  display: block;
+  width: 8px;
+  height: 8px;
+  margin: 0 auto;
+  opacity: 0;
+  transition:
+    width var(--close),
+    height var(--close),
+    margin var(--close),
+    opacity var(--close);
+}
+
+.is-open canvas.orb {
+  width: 60px;
+  height: 60px;
+  margin: 8px auto 0;
+  opacity: 1;
+  transition:
+    width var(--morph),
+    height var(--morph),
+    margin var(--morph),
+    opacity 200ms ease-out;
+}
+
+/* Opening grows the content from nothing; closing folds it back. */
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--close);
+}
+
+.is-open .reveal {
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--morph);
+}
+
+.content {
+  min-height: 0;
+  overflow: hidden;
+  width: 362px;
+  margin: 0 auto;
+  padding: 8px 0 18px;
+  text-align: center;
+}
+
+.you .slot-body {
+  font-size: 11px;
+}
+
+.her .slot-body {
+  font-size: 15px;
+}
+
+.card-slot .slot-body {
+  padding: 2px 0;
+}
+
+.status {
+  font-size: 9px;
+}

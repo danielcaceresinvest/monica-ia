@@ -1,0 +1,73 @@
+/* "Modo clase": the conversation in a big window for a projector, so a room can read along. */
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background: var(--ink);
+  overflow: hidden;
+}
+
+#stage {
+  --unit: min(100vw / 16, 100vh / 9);
+  --column: min(84vw, calc(var(--unit) * 13));
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--unit) * 0.32);
+  text-align: center;
+}
+
+canvas.orb {
+  width: calc(var(--unit) * 2.6);
+  height: calc(var(--unit) * 2.6);
+  cursor: pointer;
+}
+
+.content {
+  --gap: calc(var(--unit) * 0.32);
+  width: var(--column);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.content > .slot {
+  width: 100%;
+}
+
+.you .slot-body {
+  font-size: calc(var(--unit) * 0.26);
+}
+
+.her .slot-body {
+  font-size: calc(var(--unit) * 0.46);
+  font-weight: 500;
+  max-height: calc(5 * 1.3em);
+}
+
+.card-slot {
+  width: min(var(--column), calc(var(--unit) * 8)) !important;
+}
+
+.card-slot .card {
+  zoom: max(1, calc(var(--unit) / 42px));
+}
+
+.status {
+  font-size: calc(var(--unit) * 0.2);
+  gap: calc(var(--unit) * 0.14);
+}
+
+.status .dot {
+  width: calc(var(--unit) * 0.12);
+  height: calc(var(--unit) * 0.12);
+}
+
+/* On stage the dot is red unless she is offline, as in the Mac app. */
+.status .dot-thinking,
+.status .dot-listening {
+  background: var(--red);
+}
