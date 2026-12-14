@@ -88,6 +88,8 @@ En **Avanzado** siguen las otras formas, para quien las prefiera:
 
 La primera vez, Mónica hace la configuración inicial de OpenClaw (Gateway local como servicio) y te pide aceptar su aviso: el agente puede leer y cambiar archivos y ejecutar órdenes en tu ordenador. Las claves y los inicios de sesión se guardan en OpenClaw (o en Claude Code), nunca en la configuración de Mónica; las claves se le pasan por la entrada estándar, no en la línea de órdenes. Los modelos gratis suelen usar peor las herramientas (correo, agenda, web) y tardan más en contestar.
 
+Si OpenClaw no consigue instalar su servicio, la ventana dice por qué y Mónica lo vuelve a intentar con `openclaw gateway install` la próxima vez que pulses un botón. En Linux, el caso más común es que otros usuarios puedan escribir en `~/.config/systemd/user`: si esa carpeta es tuya, `chmod go-w ~/.config/systemd/user` (sin `-R` ni `sudo`) y vuelve a pulsar el botón.
+
 ## Uso
 
 - «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.

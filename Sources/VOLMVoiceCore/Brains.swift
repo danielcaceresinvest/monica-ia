@@ -156,10 +156,32 @@ public enum Brains {
     }
 
     /// What `openclaw gateway status --json` says about the local setup.
-    public static func gatewayState(_ json: Any?) -> (configured: Bool, running: Bool) {
+    public static func gatewayState(_ json: Any?) -> (configured: Bool, running: Bool, service: Bool) {
         let g = json as? [String: Any]
         let configured = ((g?["config"] as? [String: Any])?["cli"] as? [String: Any])?["exists"] as? Bool ?? false
         let running = (g?["rpc"] as? [String: Any])?["ok"] as? Bool ?? false
-        return (configured, running)
+        let service = (g?["service"] as? [String: Any])?["loaded"] as? Bool ?? false
+        return (configured, running, service)
+    }
+
+    /// Why OpenClaw could not install its Gateway service, in words for the user, or nil when that is
+    /// not what failed. Onboarding writes its config first and installs the service last, so this
+    /// failure leaves OpenClaw configured with nothing running.
+    public static func serviceProblem(stdout: String, stderr: String) -> String? {
+        let text = (stderr + "\n" + stdout).replacingOccurrences(of: #"\x{1B}\[[0-9;]*m"#, with: "", options: .regularExpression)
+        let phase = (parseJSONTail(stdout) as? [String: Any])?["phase"] as? String
+        let marker = #"(?i)service install failed|SERVICE_DEFINITION_"#
+        guard phase == "daemon-install" || text.range(of: marker, options: .regularExpression) != nil else { return nil }
+        // systemd refuses a unit folder others can write to; OpenClaw names the folder that is too open.
+        if let m = text.range(of: #"\[unsafe-permissions\][^\n]*?"[^"\n]+""#, options: .regularExpression) {
+            let quoted = text[m]
+            let dir = String(quoted[quoted.index(after: quoted.dropLast().lastIndex(of: "\"")!)..<quoted.index(before: quoted.endIndex)])
+            return "OpenClaw no instala su servicio porque otros usuarios pueden escribir en \(dir). "
+                + "Si esa carpeta es tuya, quítales el permiso con chmod go-w \"\(dir)\" (sin -R ni sudo) y vuelve a pulsar el botón."
+        }
+        let line = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.range(of: marker, options: .regularExpression) != nil }
+        let reason = line?.replacingOccurrences(of: #"(?i)^.*?failed:\s*"#, with: "", options: .regularExpression)
+        return "OpenClaw no ha podido instalar su servicio, el Gateway" + (reason.map { ": \($0)" } ?? ".")
     }
 }

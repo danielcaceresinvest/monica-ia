@@ -54,7 +54,22 @@ import Testing
         #expect(Brains.modelIds([["id": "~z-ai/glm-latest:free"], ["id": "z-ai/glm-5.3:free"]], provider: "openrouter")
             == ["openrouter/z-ai/glm-latest:free", "openrouter/z-ai/glm-5.3:free"])
         let state = Brains.gatewayState(["config": ["cli": ["exists": true]], "rpc": ["ok": false]])
-        #expect(state.configured && !state.running)
+        #expect(state.configured && !state.running && !state.service)
+        #expect(Brains.gatewayState(["service": ["loaded": true]]).service)
+    }
+
+    // The output of issue #21, from a Linux whose systemd unit folder was group-writable.
+    @Test func explainsWhyTheGatewayServiceDidNotInstall() {
+        let stderr = "Gateway service install failed: SERVICE_DEFINITION_UNKNOWN: [unsafe-permissions] The service directory (~/.config/systemd/user) or its nearest existing ancestor \"/home/insider/.config/systemd/user\" is group/world-writable. Inspect ownership and permissions locally.\nTip: rerun `openclaw gateway install` after fixing the error."
+        let stdout = "Updated ~/.openclaw/openclaw.json\nBackup: ~/.openclaw/openclaw.json.bak\n{\"ok\":false,\"phase\":\"daemon-install\"}"
+        #expect(Brains.serviceProblem(stdout: stdout, stderr: stderr)
+            == "OpenClaw no instala su servicio porque otros usuarios pueden escribir en /home/insider/.config/systemd/user. "
+            + "Si esa carpeta es tuya, quítales el permiso con chmod go-w \"/home/insider/.config/systemd/user\" (sin -R ni sudo) y vuelve a pulsar el botón.")
+        #expect(Brains.serviceProblem(stdout: "", stderr: "Gateway service install failed: launchctl bootstrap failed")
+            == "OpenClaw no ha podido instalar su servicio, el Gateway: launchctl bootstrap failed")
+        #expect(Brains.serviceProblem(stdout: "{\"ok\":false,\"phase\":\"daemon-install\"}", stderr: "")
+            == "OpenClaw no ha podido instalar su servicio, el Gateway.")
+        #expect(Brains.serviceProblem(stdout: "", stderr: "[openclaw] Reason: No credentials were written.") == nil)
     }
 
     @Test func signInHelpers() {

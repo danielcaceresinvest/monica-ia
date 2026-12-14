@@ -22,25 +22,26 @@ private final class Lines: @unchecked Sendable {
 struct CerebroTests {
     let stateFile = FileManager.default.temporaryDirectory.appendingPathComponent("volm-cerebro-\(UUID().uuidString).json")
 
-    func environment(ollama: Bool = false, login: String? = nil) -> [String: String] {
+    func environment(ollama: Bool = false, login: String? = nil, daemon: String? = nil) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["FAKE_OPENCLAW_STATE"] = stateFile.path
         env["FAKE_OLLAMA"] = ollama ? "1" : "0"
         env["FAKE_LOGIN"] = login
+        env["FAKE_DAEMON"] = daemon
         return env
     }
 
-    func service(state: [String: Any]? = nil, ollama: Bool = false, login: String? = nil,
+    func service(state: [String: Any]? = nil, ollama: Bool = false, login: String? = nil, daemon: String? = nil,
                  openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil,
                  claude: (@Sendable () -> OpenClawCLI?)? = nil, claudeInstaller: (URL, [String])? = nil) throws -> CerebroService {
         if let state {
             try JSONSerialization.data(withJSONObject: state).write(to: stateFile)
         }
-        let env = environment(ollama: ollama, login: login)
+        let env = environment(ollama: ollama, login: login, daemon: daemon)
         let cli = OpenClawCLI(executable: node!, prefix: [fake.path], environment: env)
         let fakeClaudeCLI = OpenClawCLI(executable: node!, prefix: [fakeClaude.path], environment: env)
         return CerebroService(locate: { cli }, openURL: openURL, exchange: exchange,
-                              locateClaude: claude ?? { fakeClaudeCLI }, claudeInstaller: claudeInstaller)
+                              locateClaude: claude ?? { fakeClaudeCLI }, claudeInstaller: claudeInstaller, gatewayWait: .zero)
     }
 
     func saved() throws -> [String: Any] {
@@ -88,6 +89,41 @@ struct CerebroTests {
         let state = try saved()
         #expect(state["lastKey"] as? String == "sk-or-v1-fake")
         #expect(!((state["calls"] as? [String]) ?? []).joined(separator: "\n").contains("sk-or-v1-fake"))
+    }
+
+    // Issue #21: systemd refuses a unit folder others can write to.
+    @Test func explainsAGatewayServiceThatWillNotInstall() async throws {
+        let router = FakeOpenRouter()
+        let urls = Lines()
+        let result = try await service(daemon: "unsafe", openURL: router.open, exchange: router.exchange)
+            .apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: true, onURL: { urls.add($0.absoluteString) }, onLine: { _ in })
+        #expect(!result.ok)
+        #expect(result.message.contains("chmod go-w \"/home/ana/.config/systemd/user\""), "\(result.message)")
+        #expect(!result.message.contains("Backup"))
+        #expect(urls.all.isEmpty)
+        #expect(try saved()["configured"] as? Bool == true)
+    }
+
+    @Test func installsTheGatewayServiceAFailedSetupLeftOut() async throws {
+        _ = await (try service(daemon: "unsafe")).apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: true, onLine: { _ in })
+        let router = FakeOpenRouter()
+        let s = try service(openURL: router.open, exchange: router.exchange)
+        #expect(await s.status().running == false)
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: true, onLine: { _ in })
+        #expect(result.ok, "\(result.message)")
+        #expect(result.message.hasPrefix("Listo"))
+        #expect(result.status?.running == true && result.status?.service == true)
+        let calls = (try saved()["calls"] as? [String]) ?? []
+        #expect(calls.contains("gateway install --json"))
+        #expect(calls.filter { $0.hasPrefix("onboard") }.count == 1)
+    }
+
+    @Test func doesNotSayReadyWhenTheGatewayDoesNotAnswer() async throws {
+        let s = try service(state: ["configured": true, "gatewayDown": true, "model": "groq/openai/gpt-oss-20b", "providers": ["groq"], "calls": []])
+        let result = await s.apply(brain: "groq", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        #expect(!result.ok)
+        #expect(result.message.contains("Gateway de OpenClaw no responde"), "\(result.message)")
+        #expect(!((try saved()["calls"] as? [String]) ?? []).contains("gateway install --json"))
     }
 
     @Test func stopsWhenOpenRouterComesBackForged() async throws {

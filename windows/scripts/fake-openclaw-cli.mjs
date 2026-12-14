@@ -4,8 +4,9 @@
 // State lives in the JSON file named by FAKE_OPENCLAW_STATE (a fresh, unconfigured OpenClaw when the
 // file does not exist yet). Without that variable it acts as a configured OpenClaw on a fake model.
 // FAKE_OLLAMA=1 pretends a local Ollama server with one model is running. FAKE_LOGIN=hang makes
-// `models auth login` wait for a browser that never answers. The Claude Code login is the
-// `claudeLoggedIn` field, which fake-claude.mjs sets.
+// `models auth login` wait for a browser that never answers. FAKE_DAEMON=unsafe makes installing
+// the Gateway service fail like systemd does with a folder others can write to (issue #21). The
+// Claude Code login is the `claudeLoggedIn` field, which fake-claude.mjs sets.
 import fs from 'node:fs';
 
 const file = process.env.FAKE_OPENCLAW_STATE;
@@ -45,11 +46,37 @@ const readStdin = () =>
 state.calls = [...(state.calls ?? []), args.filter((a, i) => !/^--.*key$/i.test(args[i - 1] ?? '')).join(' ')];
 let code = 0;
 const [first, second, third] = args;
+// The Gateway runs when OpenClaw is configured and its service was installed, unless `gatewayDown`.
+const service = () => state.configured && state.service !== false;
+const running = () => service() && !state.gatewayDown;
+const UNSAFE = [
+  'Gateway service install failed: SERVICE_DEFINITION_UNKNOWN: [unsafe-permissions] The service directory (~/.config/systemd/user) or its nearest existing ancestor "/home/ana/.config/systemd/user" is group/world-writable. Inspect ownership and permissions locally. If the path is yours and not intentionally shared, remove group/other write access with chmod go-w <path>, then retry. Use 0700 for private directories; ask the deployment owner about shared paths. Do not use recursive chmod or sudo to bypass this check.',
+  'Tip: rerun `openclaw gateway install` after fixing the error.',
+];
+/** Onboarding with --install-daemon under FAKE_DAEMON=unsafe: the config is written, the service is not. */
+const daemonFails = () => {
+  if (process.env.FAKE_DAEMON !== 'unsafe' || !has('--install-daemon')) return false;
+  state.configured = true;
+  state.service = false;
+  process.stdout.write('Updated ~/.openclaw/openclaw.json\nBackup: ~/.openclaw/openclaw.json.bak\n');
+  process.stderr.write(`${UNSAFE.join('\n')}\n`);
+  process.stdout.write(`${JSON.stringify({ ok: false, phase: 'daemon-install', daemonInstall: { requested: true, installed: false } })}\n`);
+  code = 1;
+  return true;
+};
 
 if (first === '--version') {
   process.stdout.write('OpenClaw 2026.0.0-fake\n');
 } else if (first === 'gateway' && second === 'status') {
-  out({ config: { cli: { path: '/fake/openclaw.json', exists: state.configured } }, rpc: { ok: state.configured }, service: { loaded: state.configured } });
+  out({ config: { cli: { path: '/fake/openclaw.json', exists: state.configured } }, rpc: { ok: running() }, service: { loaded: service() } });
+} else if (first === 'gateway' && second === 'install') {
+  if (process.env.FAKE_DAEMON === 'unsafe') {
+    process.stderr.write(`${UNSAFE[0]}\n`);
+    code = 1;
+  } else {
+    state.service = true;
+    out({ ok: true, installed: true });
+  }
 } else if (first === 'onboard') {
   if (!has('--accept-risk')) {
     process.stderr.write('Non-interactive onboarding requires --accept-risk\n');
@@ -58,7 +85,7 @@ if (first === '--version') {
     if (process.env.FAKE_OLLAMA !== '1') {
       process.stderr.write('Ollama is not reachable at http://127.0.0.1:11434\n');
       code = 1;
-    } else {
+    } else if (!daemonFails()) {
       state.configured = true;
       state.model = `ollama/${value('--custom-model-id') ?? 'gemma4:e4b'}`;
       state.providers = [...new Set([...state.providers, 'ollama'])];
@@ -68,13 +95,13 @@ if (first === '--version') {
     if (!state.claudeLoggedIn) {
       process.stderr.write('[openclaw] Reason: Auth choice "anthropic-cli" requires a signed-in Claude CLI.\n');
       code = 1;
-    } else {
+    } else if (!daemonFails()) {
       state.configured = true;
       state.model = 'anthropic/claude-opus-5-5';
       state.providers = [...new Set([...state.providers, 'claude-cli'])];
       out({ ok: true, authChoice: 'anthropic-cli', installDaemon: has('--install-daemon') });
     }
-  } else {
+  } else if (!daemonFails()) {
     state.configured = true;
     out({ ok: true, mode: 'local', authChoice: value('--auth-choice'), installDaemon: has('--install-daemon') });
   }

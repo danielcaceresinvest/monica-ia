@@ -11,6 +11,8 @@ export interface CerebroStatus {
   configured: boolean;
   /** The Gateway answers. */
   running: boolean;
+  /** The Gateway's service (launchd, systemd or a scheduled task) is installed. */
+  service: boolean;
   /** The default model, as `provider/model`. */
   model: string | null;
   /** The brain that model belongs to. */
