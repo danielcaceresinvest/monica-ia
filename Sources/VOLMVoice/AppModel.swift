@@ -251,12 +251,15 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         controller.audioLevel(db: db, at: now)
     }
 
+    private let logTranscripts = ProcessInfo.processInfo.environment["VOLM_LOG_TRANSCRIPTS"] == "1"
+
     private func handleSegment(start: Double, end: Double, text: String, isFinal: Bool) {
         guard let origin = transcriber.startUptime else { return }
         if !wakeEnabled, controller.state == .idle { return }
         let segment = TranscriptSegment(start: origin + start, end: origin + end, text: text, isFinal: isFinal)
         let lag = now - segment.end
-        if isFinal || text != lastVolatileLogged {
+        // Raw recognizer output includes everything said near the mic: only for debugging, on request.
+        if logTranscripts, isFinal || text != lastVolatileLogged {
             Log.write(String(format: "%@ [%.1f-%.1f lag %.1fs] %@", isFinal ? "final" : "vol", segment.start - origin, segment.end - origin, lag, text))
             lastVolatileLogged = isFinal ? "" : text
         }

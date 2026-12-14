@@ -111,7 +111,8 @@ public final class ConversationController {
             lastHeardText = heardNow
             lastTextChange = t
         }
-        if segment.isFinal { effects?.log("heard: \(segment.text)") }
+        // Only speech meant for Mónica reaches the log: not what the room says while she waits for her name.
+        if segment.isFinal, state == .listening || state == .followUp { effects?.log("heard: \(segment.text)") }
         evaluateTranscript(latest: segment, at: t)
     }
 
@@ -261,12 +262,12 @@ public final class ConversationController {
         switch state {
         case .idle:
             if wake.match(heard) != nil, !EchoGuard.isEcho(heard, of: lastSpoken) {
-                effects?.log("wake: \(heard)")
+                effects?.log("wake")
                 startListening(requireWake: true, mark: mark, at: t)
             } else if segment.isFinal, segment.start >= consumedUntil, segment.end > t - 20,
                       wake.match(segment.text) != nil, !EchoGuard.isEcho(segment.text, of: lastSpoken) {
                 // The recognizer can confirm a phrase seconds late; still honour it.
-                effects?.log("late wake: \(segment.text)")
+                effects?.log("late wake")
                 startListening(requireWake: true, mark: segment.start - 0.01, at: t)
             }
         case .listening:
@@ -281,11 +282,11 @@ public final class ConversationController {
             guard segment.end > mark, !latest.isEmpty, !EchoGuard.isEcho(latest, of: sentences) else { return }
             let intent = IntentDetector.intent(of: latest)
             if intent == .stop || intent == .close {
-                effects?.log("barge-in \(intent): \(latest)")
+                effects?.log("barge-in \(intent)")
                 interrupt()
                 enter(.idle, at: t)
             } else if wake.match(latest) != nil {
-                effects?.log("barge-in wake: \(latest)")
+                effects?.log("barge-in wake")
                 interrupt()
                 startListening(requireWake: true, mark: segment.start - 0.01, at: t)
             }

@@ -122,7 +122,8 @@ export class ConversationController {
       this.lastHeardText = heardNow;
       this.lastTextChange = t;
     }
-    if (segment.isFinal) this.effects?.log(`heard: ${segment.text}`);
+    // Only speech meant for Mónica reaches the log: not what the room says while she waits for her name.
+    if (segment.isFinal && (this.state === 'listening' || this.state === 'followUp')) this.effects?.log(`heard: ${segment.text}`);
     this.evaluateTranscript(segment, t);
   }
 
@@ -280,7 +281,7 @@ export class ConversationController {
     switch (this.state) {
       case 'idle':
         if (this.wake.match(heard) && !isEcho(heard, this.lastSpoken)) {
-          this.effects?.log(`wake: ${heard}`);
+          this.effects?.log('wake');
           this.startListening(true, this.mark, t);
         } else if (
           segment.isFinal &&
@@ -290,7 +291,7 @@ export class ConversationController {
           !isEcho(segment.text, this.lastSpoken)
         ) {
           // The recognizer can confirm a phrase seconds late; still honour it.
-          this.effects?.log(`late wake: ${segment.text}`);
+          this.effects?.log('late wake');
           this.startListening(true, segment.start - 0.01, t);
         }
         break;
@@ -308,11 +309,11 @@ export class ConversationController {
         if (!(segment.end > this.mark) || latest.length === 0 || isEcho(latest, this.sentences)) return;
         const intent = intentOf(latest);
         if (intent === 'stop' || intent === 'close') {
-          this.effects?.log(`barge-in ${intent}: ${latest}`);
+          this.effects?.log(`barge-in ${intent}`);
           this.interrupt();
           this.enter('idle', t);
         } else if (this.wake.match(latest)) {
-          this.effects?.log(`barge-in wake: ${latest}`);
+          this.effects?.log('barge-in wake');
           this.interrupt();
           this.startListening(true, segment.start - 0.01, t);
         }

@@ -145,7 +145,7 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 
 Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usan Segoe UI y Cascadia Mono. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. El que tenga «Mono» en el nombre se usa para el texto monoespaciado. Los instaladores nunca las incluyen.
 
-Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`.
+Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 
 ## Desarrollo
 

@@ -160,7 +160,7 @@ swift test
 
 `VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y orbe.
 
-Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`.
+Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 
 ## Versiones
 

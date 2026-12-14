@@ -10,6 +10,7 @@ final class FakeEffects: ConversationEffects {
     var states: [VoiceState] = []
     var lastSubtitles = Subtitles()
     var lastProgress = 0.0
+    var logs: [String] = []
 
     func sendPrompt(_ text: String) { prompts.append(text) }
     func cancelPrompt() { cancels += 1 }
@@ -20,7 +21,7 @@ final class FakeEffects: ConversationEffects {
         lastSubtitles = subtitles
         lastProgress = followUpProgress
     }
-    func log(_ message: String) {}
+    func log(_ message: String) { logs.append(message) }
 }
 
 /// Drives the controller like the app does: 20 ms audio frames, transcript segments on the same clock.
@@ -74,6 +75,19 @@ final class Harness {
 }
 
 @Suite struct ConversationTests {
+    @Test func theLogKeepsOnlyWhatIsMeantForHer() {
+        let h = Harness()
+        h.say("le he dicho a Pablo que la reunión es el martes")
+        h.silence(4)
+        h.say("Mónica, ¿qué tiempo hace en Sevilla?")
+        h.silence(2)
+        #expect(h.fx.prompts == ["¿qué tiempo hace en Sevilla?"])
+        let log = h.fx.logs.joined(separator: "\n")
+        #expect(!log.contains("Pablo"))
+        #expect(h.fx.logs.contains("wake"))
+        #expect(log.contains("prompt: ¿qué tiempo hace en Sevilla?"))
+    }
+
     @Test func wakeCommandAnswerAndFollowUpTimeout() {
         let h = Harness()
         #expect(h.controller.state == .idle)

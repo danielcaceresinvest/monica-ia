@@ -4,6 +4,10 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+### Seguridad
+
+- El log ya no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre. Antes quedaba escrito todo lo que transcribía; ahora solo lo que le pides. Para depurar el reconocimiento, `VOLM_LOG_TRANSCRIPTS=1`. Los logs que ya tienes conservan lo anterior: bórralos si quieres.
+
 ## [0.2.0] - 2026-12-14
 
 Primera versión que se actualiza sola. Si tienes la 0.1.0, instala esta a mano una vez; las siguientes llegarán solas.

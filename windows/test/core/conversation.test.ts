@@ -2,6 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { Harness } from './harness';
 
 describe('conversation', () => {
+  it('keeps out of the log what is not meant for her', () => {
+    const h = new Harness();
+    h.say('le he dicho a Pablo que la reunión es el martes');
+    h.silence(4);
+    h.say('Mónica, ¿qué tiempo hace en Sevilla?');
+    h.silence(2);
+    expect(h.fx.prompts).toEqual(['¿qué tiempo hace en Sevilla?']);
+    const log = h.fx.logs.join('\n');
+    expect(log).not.toContain('Pablo');
+    expect(h.fx.logs).toContain('wake');
+    expect(log).toContain('prompt: ¿qué tiempo hace en Sevilla?');
+  });
+
   it('wakes, sends the command, answers and closes the follow-up', () => {
     const h = new Harness();
     expect(h.controller.state).toBe('idle');
