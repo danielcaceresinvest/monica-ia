@@ -9,6 +9,8 @@ export interface TrayState {
   pushToTalkLabel: string;
   launchAtLogin: boolean;
   stageOpen: boolean;
+  /** A newer version waiting to be installed. */
+  update: string | null;
 }
 
 export interface TrayActions {
@@ -21,6 +23,7 @@ export interface TrayActions {
   reconnect(): void;
   openSettings(): void;
   openCerebro(): void;
+  openUpdate(check: boolean): void;
   openLog(): void;
   quit(): void;
 }
@@ -49,6 +52,7 @@ export class TrayMenu {
     const items: MenuItemConstructorOptions[] = [
       { label: `Mónica: ${state.label}`, enabled: false },
       ...(state.notice ? [{ label: state.notice, enabled: false }] : []),
+      ...(state.update ? [{ label: `Instalar Mónica ${state.update}…`, click: () => a.openUpdate(false) }] : []),
       { type: 'separator' },
       { label: 'Hablar con Mónica', click: () => a.talk() },
       { label: 'Parar', click: () => a.stop() },
@@ -74,6 +78,7 @@ export class TrayMenu {
       { label: 'Reconectar con OpenClaw', click: () => a.reconnect() },
       { label: 'Cerebro de Mónica…', click: () => a.openCerebro() },
       { label: 'Ajustes…', click: () => a.openSettings() },
+      { label: 'Buscar actualizaciones…', click: () => a.openUpdate(true) },
       { label: 'Ver registro', click: () => a.openLog() },
       { type: 'separator' },
       { label: 'Salir de VOLM Voice', click: () => a.quit() },

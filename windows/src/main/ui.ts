@@ -4,12 +4,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { type ApplyRequest, CEREBRO_CHANNELS as C } from '../shared/cerebroBridge';
 import { SETTINGS_CHANNELS as S, type SettingsSnapshot } from '../shared/settingsBridge';
+import { UPDATE_CHANNELS as UP } from '../shared/updateBridge';
 import { type Look, UI_CHANNELS as U, type ViewState } from '../shared/view';
 import type { AppModel, AppPaths } from './appModel';
 import { BRAINS } from './brains';
 import { VOICES } from './models';
 import { PTT_KEYS } from './pushToTalk';
 import { mergeSettings, type Settings } from './settings';
+import { RELEASES_PAGE } from './updates';
 
 const ISLAND = { width: 580, height: 480 };
 const isOpen = (view: ViewState) => view.state !== 'idle' && view.state !== 'offline';
@@ -39,6 +41,7 @@ export class Interface {
   private stage: BrowserWindow | null = null;
   private settings: BrowserWindow | null = null;
   private cerebro: BrowserWindow | null = null;
+  private update: BrowserWindow | null = null;
   /** Sign-in pages shown during a brain setup, which the Cerebro window may open again. */
   private readonly signInUrls = new Set<string>();
   private hideTimer: NodeJS.Timeout | null = null;
@@ -61,6 +64,11 @@ export class Interface {
       stageOpen: () => this.stage !== null,
       openSettings: () => this.openSettings(),
       openCerebro: () => this.openCerebro(),
+      openUpdate: () => this.openUpdate(),
+    };
+    model.updater.onChange = (state) => {
+      this.update?.webContents.send(UP.state, state);
+      model.refresh();
     };
     this.levelTimer = setInterval(() => this.sendLevels(), 33);
     screen.on('display-metrics-changed', () => this.placeIsland());
@@ -243,6 +251,29 @@ export class Interface {
     this.cerebro = win;
   }
 
+  // MARK: - Updates
+
+  openUpdate(): void {
+    if (this.update) {
+      this.update.show();
+      this.update.focus();
+      return;
+    }
+    const win = new BrowserWindow({
+      width: 480,
+      height: 460,
+      minWidth: 420,
+      title: 'Actualizar Mónica',
+      autoHideMenuBar: true,
+      icon: path.join(this.paths.resources, 'icon.png'),
+      webPreferences: this.webPreferences('update.js'),
+    });
+    win.setMenu(null);
+    win.on('closed', () => (this.update = null));
+    void win.loadFile(this.page('update'));
+    this.update = win;
+  }
+
   private cerebroLine(line: string): void {
     this.cerebro?.webContents.send(C.line, line);
   }
@@ -329,6 +360,20 @@ export class Interface {
       cerebro.openTerminal({ brain: typeof what?.brain === 'string' ? what.brain : undefined, wizard: what?.wizard === true }),
     );
     ipcMain.on(C.cancel, () => cerebro.cancel());
+
+    const updater = this.model.updater;
+    ipcMain.handle(UP.load, () => updater.state);
+    ipcMain.on(UP.check, () => void updater.check());
+    ipcMain.on(UP.install, () => void this.model.installUpdate());
+    ipcMain.on(UP.cancel, () => updater.cancel());
+    ipcMain.on(UP.later, () => {
+      this.model.postponeUpdate();
+      this.update?.close();
+    });
+    ipcMain.on(UP.page, () => {
+      const s = updater.state;
+      void shell.openExternal('release' in s && s.release ? s.release.page : RELEASES_PAGE);
+    });
     ipcMain.on(C.openUrl, (_e, url: string) => {
       // Only the links the catalog carries (key pages, downloads) and the sign-in pages OpenClaw,
       // Claude Code or OpenRouter just showed.

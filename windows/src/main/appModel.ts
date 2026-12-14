@@ -1,4 +1,4 @@
-import { BrowserWindow, app, ipcMain, net, session, shell } from 'electron';
+import { BrowserWindow, Notification, app, ipcMain, net, session, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -29,6 +29,7 @@ import { PushToTalk, pttKey } from './pushToTalk';
 import { type Settings, SettingsStore, StateStore } from './settings';
 import { SpeechOut } from './speechOut';
 import { TrayMenu } from './tray';
+import { Updater } from './updates';
 
 export interface AppPaths {
   userData: string;
@@ -63,9 +64,11 @@ export class AppModel implements ConversationEffects {
   /** Called after a preference changes. */
   onPrefs: () => void = () => {};
   /** Set by the interface layer; until then the tray falls back to simpler actions. */
-  ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void; openCerebro(): void } | null = null;
+  ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void; openCerebro(): void; openUpdate(): void } | null = null;
   /** Installs OpenClaw and picks the model Mónica thinks with. */
   readonly cerebro: Cerebro;
+  /** Newer versions from GitHub Releases. */
+  readonly updater: Updater;
 
   private readonly state: StateStore;
   private readonly models: ModelManager;
@@ -86,6 +89,9 @@ export class AppModel implements ConversationEffects {
   private notices = new Map<string, string>();
   private quitting = false;
   private setupTimer: NodeJS.Timeout | null = null;
+  private updateTimer: NodeJS.Timeout | null = null;
+  /** The version the user put off with «Más tarde»: no more notices about it until Mónica restarts. */
+  private postponed: string | null = null;
   /** Minutes before the next model download attempt; doubles after each failure. */
   private retryMinutes = { asr: 1, tts: 1 };
 
@@ -103,6 +109,29 @@ export class AppModel implements ConversationEffects {
       log: logger.write,
       locate: () => this.locate(),
     });
+    // To try updates out: VOLM_VERSION and VOLM_UPDATE_API stand in for the app's version and GitHub,
+    // and VOLM_UPDATE_PLATFORM pretends another system, downloading its installer without running it.
+    const pretend = process.env.VOLM_UPDATE_PLATFORM as NodeJS.Platform | undefined;
+    this.updater = new Updater({
+      current: process.env.VOLM_VERSION ?? app.getVersion(),
+      platform: pretend,
+      run: pretend
+        ? async (command, args) => {
+            logger.write(`updates: would run ${command} ${args.join(' ')}`);
+            return 0;
+          }
+        : undefined,
+      api: process.env.VOLM_UPDATE_API,
+      assetPrefix: process.env.VOLM_UPDATE_API ? `${new URL(process.env.VOLM_UPDATE_API).origin}/` : undefined,
+      fetch: (url, init) => net.fetch(String(url), init as RequestInit),
+      dir: path.join(app.getPath('userData'), 'updates'),
+      log: logger.write,
+      open: async (target) => {
+        if (/^https:\/\//.test(target)) await shell.openExternal(target);
+        else await shell.openPath(target);
+      },
+    });
+    this.updater.onChange = () => this.refreshTray();
     this.cerebro = new Cerebro({ locate: () => this.locate(), log: logger.write, openUrl: (url) => shell.openExternal(url) });
     this.engine = new EngineHost(path.join(paths.out, 'engine.js'), logger.write);
     this.speech = new SpeechOut(
@@ -162,10 +191,19 @@ export class AppModel implements ConversationEffects {
       reconnect: () => this.bridge.restart(),
       openSettings: () => (this.ui ? this.ui.openSettings() : void shell.openPath(this.store.file)),
       openCerebro: () => this.ui?.openCerebro(),
+      openUpdate: (check) => this.openUpdate(check),
       openLog: () => void shell.openPath(this.logger.file),
       quit: () => app.quit(),
     });
     this.refreshTray();
+
+    // Installed copies look for updates: shortly after starting, then once a day.
+    if (app.isPackaged || process.env.VOLM_UPDATE_API) {
+      this.updateTimer = setTimeout(() => {
+        void this.checkForUpdates();
+        this.updateTimer = setInterval(() => void this.checkForUpdates(), 24 * 3600_000);
+      }, 30_000);
+    }
 
     this.installAudioIpc();
     this.engine.start();
@@ -183,6 +221,8 @@ export class AppModel implements ConversationEffects {
     if (this.ticker) clearInterval(this.ticker);
     if (this.briefingTimer) clearInterval(this.briefingTimer);
     if (this.setupTimer) clearTimeout(this.setupTimer);
+    if (this.updateTimer) clearTimeout(this.updateTimer);
+    this.updater.cancel();
     // Late events from the bridge, the engine or the audio window must not touch what is going away.
     this.controller.effects = null;
     this.bridge.onDown = this.bridge.onUp = () => {};
@@ -271,6 +311,42 @@ export class AppModel implements ConversationEffects {
     this.logger.write(`openclaw setup: found=${status.found} configured=${status.configured} model=${status.model ?? '-'} ready=${status.ready}`);
     if (!status.found) this.setNotice('openclaw', 'Falta OpenClaw: elige un cerebro para Mónica');
     if (!this.quitting && !this.bridge.isUp && (!status.found || !status.configured || !status.model)) this.ui?.openCerebro();
+  }
+
+  /** The automatic check: a notification when there is a version the user has not put off. */
+  private async checkForUpdates(): Promise<void> {
+    if (!this.prefs.checkUpdates || this.quitting) return;
+    const release = await this.updater.check();
+    if (!release || release.version === this.postponed || this.quitting) return;
+    if (!Notification.isSupported()) {
+      this.ui?.openUpdate();
+      return;
+    }
+    const notice = new Notification({ title: `Mónica ${release.version} está disponible`, body: 'Pulsa para ver las novedades e instalarla.' });
+    notice.on('click', () => this.ui?.openUpdate());
+    notice.show();
+  }
+
+  /** The update window; `check` asks GitHub again first. */
+  openUpdate(check: boolean): void {
+    this.ui?.openUpdate();
+    if (check) void this.updater.check();
+  }
+
+  postponeUpdate(): void {
+    const s = this.updater.state;
+    if ('release' in s && s.release) this.postponed = s.release.version;
+  }
+
+  /** Downloads and installs; Mónica closes for the installer, which opens her again. */
+  async installUpdate(): Promise<void> {
+    if (!(await this.updater.install()) || process.env.VOLM_UPDATE_PLATFORM) return;
+    if (process.platform === 'win32') {
+      app.quit();
+    } else {
+      app.relaunch();
+      app.exit(0);
+    }
   }
 
   /** The brain changed: reconnect so the next question goes to the new model. */
@@ -482,6 +558,7 @@ export class AppModel implements ConversationEffects {
       reconnect: () => {},
       openSettings: () => this.ui?.openSettings(),
       openCerebro: () => this.ui?.openCerebro(),
+      openUpdate: (check) => this.openUpdate(check),
       openLog: () => void shell.openPath(this.logger.file),
       quit: () => app.quit(),
     });
@@ -584,6 +661,7 @@ export class AppModel implements ConversationEffects {
       pushToTalkLabel: pttKey(this.prefs.pushToTalkKey).label,
       launchAtLogin: this.launchAtLogin(),
       stageOpen: this.ui?.stageOpen() ?? false,
+      update: this.updater.state.kind === 'available' || this.updater.state.kind === 'downloading' ? this.updater.state.release.version : null,
     });
   }
 

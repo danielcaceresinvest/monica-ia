@@ -93,6 +93,7 @@ if (!app.requestSingleInstanceLock()) {
     else model.start();
     if (process.argv.includes('--stage')) ui.toggleStage();
     if (process.argv.includes('--cerebro')) ui.openCerebro();
+    if (process.argv.includes('--update')) model.openUpdate(true);
     const first = linkFromArgv(process.argv);
     if (first) pendingLinks.push(first);
     for (const url of pendingLinks.splice(0)) model.open(url);
