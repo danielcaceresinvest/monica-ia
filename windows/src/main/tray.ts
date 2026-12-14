@@ -1,4 +1,4 @@
-import { Menu, type MenuItemConstructorOptions, Tray, nativeImage } from 'electron';
+import { Menu, type MenuItem, type MenuItemConstructorOptions, Tray, nativeImage } from 'electron';
 import path from 'node:path';
 
 export interface TrayState {
@@ -53,13 +53,20 @@ export class TrayMenu {
       { label: 'Parar', click: () => a.stop() },
       { type: 'separator' },
       { label: 'Escuchar «Mónica»', type: 'checkbox', checked: state.wakeEnabled, click: (i) => a.setWake(i.checked) },
-      {
-        label: `Mantener ${state.pushToTalkLabel} para hablar`,
-        type: 'checkbox',
-        checked: state.pushToTalk,
-        click: (i) => a.setPushToTalk(i.checked),
-      },
-      { label: 'Abrir al iniciar sesión', type: 'checkbox', checked: state.launchAtLogin, click: (i) => a.setLaunchAtLogin(i.checked) },
+      // Holding a key needs the Windows poller; Electron cannot open itself at login on Linux.
+      ...(process.platform === 'win32'
+        ? [
+            {
+              label: `Mantener ${state.pushToTalkLabel} para hablar`,
+              type: 'checkbox' as const,
+              checked: state.pushToTalk,
+              click: (i: MenuItem) => a.setPushToTalk(i.checked),
+            },
+          ]
+        : []),
+      ...(process.platform !== 'linux'
+        ? [{ label: 'Abrir al iniciar sesión', type: 'checkbox' as const, checked: state.launchAtLogin, click: (i: MenuItem) => a.setLaunchAtLogin(i.checked) }]
+        : []),
       { type: 'separator' },
       { label: 'Modo clase (pantalla grande)', type: 'checkbox', checked: state.stageOpen, click: () => a.toggleStage() },
       { type: 'separator' },

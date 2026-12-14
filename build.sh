@@ -2,11 +2,20 @@
 # Builds VOLM Voice.app and installs it in ~/Applications.
 # Signs with the local "VOLM Dev" certificate when present (see make-cert.sh) so macOS keeps the
 # mic and speech permissions across rebuilds; falls back to ad-hoc signing.
+#
+#   ./build.sh         build and install in ~/Applications
+#   ./build.sh --dmg   build build/VOLM-Voice-<version>.dmg to share, without installing
 set -euo pipefail
 cd "$(dirname "$0")"
 
-swift build -c release --product VOLMVoice
-BIN="$(swift build -c release --show-bin-path)/VOLMVoice"
+DMG=0
+if [[ "${1:-}" == "--dmg" ]]; then DMG=1; fi
+
+# A .dmg runs on Apple silicon and Intel Macs alike.
+ARCHS=()
+if [[ $DMG == 1 ]]; then ARCHS=(--arch arm64 --arch x86_64); fi
+swift build -c release --product VOLMVoice ${ARCHS[@]+"${ARCHS[@]}"}
+BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/VOLMVoice"
 
 APP="build/VOLM Voice.app"
 rm -rf "$APP"
@@ -16,7 +25,10 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/siri-speak.swift "$APP/Contents/Resources/"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # Fonts are optional and not in the repo (licensed). Drop your own .otf/.ttf in Resources/Fonts.
-find Resources/Fonts -maxdepth 1 \( -name "*.otf" -o -name "*.ttf" \) -exec cp {} "$APP/Contents/Resources/Fonts/" \; 2>/dev/null || true
+# A .dmg is for other people, so it never carries them: the app falls back to the system font.
+if [[ $DMG == 0 ]]; then
+  find Resources/Fonts -maxdepth 1 \( -name "*.otf" -o -name "*.ttf" \) -exec cp {} "$APP/Contents/Resources/Fonts/" \; 2>/dev/null || true
+fi
 
 IDENTITY="VOLM Dev"
 if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
@@ -24,6 +36,20 @@ if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
 else
   echo "warning: no \"$IDENTITY\" certificate, signing ad-hoc (permissions will be asked again after each build)"
   codesign --force --sign - --identifier studio.volm.voice "$APP"
+fi
+
+if [[ $DMG == 1 ]]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
+  STAGE="build/dmg"
+  OUT="build/VOLM-Voice-$VERSION.dmg"
+  rm -rf "$STAGE" "$OUT"
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  hdiutil create -quiet -volname "VOLM Voice" -srcfolder "$STAGE" -format UDZO "$OUT"
+  rm -rf "$STAGE"
+  echo "Built $OUT"
+  exit 0
 fi
 
 DEST="$HOME/Applications/VOLM Voice.app"
