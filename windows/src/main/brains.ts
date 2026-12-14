@@ -4,6 +4,9 @@
 /** How the user connects a brain: with an API key, with a program on this computer, or by signing in. */
 export type BrainAccess = 'key' | 'local' | 'login';
 
+/** The brains on the main screen: the user signs in in the browser and pastes nothing. */
+export const SIGN_IN_BRAINS = ['openrouter-free', 'chatgpt-plan', 'claude-plan'] as const;
+
 export interface Brain {
   id: string;
   label: string;
@@ -28,6 +31,12 @@ export interface Brain {
   freeOnly?: boolean;
   /** For `login` brains: the OpenClaw command, run in a terminal, that signs in. */
   login?: string[];
+  /** On the main screen, with a sign-in button; the rest are under «Avanzado». */
+  featured?: boolean;
+  /** The sign-in button's text, for featured brains. */
+  button?: string;
+  /** The provider name `openclaw models status` lists once signed in, when it is not `provider`. */
+  credential?: string;
 }
 
 export const BRAINS: Brain[] = [
@@ -50,15 +59,16 @@ export const BRAINS: Brain[] = [
     label: 'OpenRouter, modelos gratis',
     group: 'free',
     provider: 'openrouter',
-    access: 'key',
-    summary: 'Modelos gratuitos de varias empresas a través de OpenRouter. OpenClaw prueba cuáles saben usar herramientas y elige el mejor.',
+    access: 'login',
+    summary: 'Te creas una cuenta gratis en OpenRouter (con Google, GitHub o tu correo) y Mónica usa sus modelos gratuitos. OpenClaw prueba cuáles saben usar herramientas y se queda con el mejor.',
     cost: 'Gratis, con límite diario',
     privacy: 'Los proveedores gratuitos pueden guardar lo que preguntas',
     speed: 'Variable',
     tools: 'Según el modelo; se prueban antes',
-    keyUrl: 'https://openrouter.ai/keys',
     suggested: [],
     freeOnly: true,
+    featured: true,
+    button: 'Entrar con OpenRouter',
   },
   {
     id: 'groq',
@@ -94,13 +104,15 @@ export const BRAINS: Brain[] = [
     group: 'paid',
     provider: 'anthropic',
     access: 'login',
-    summary: 'Usa tu plan Pro o Max de Claude a través de Claude Code, que debe estar instalado y con la sesión iniciada.',
+    summary: 'Usa tu plan Pro o Max de Claude a través de Claude Code, el programa oficial de Anthropic. Si no lo tienes, Mónica lo instala; después inicias sesión en el navegador.',
     cost: 'Incluido en tu plan de Claude',
     privacy: 'En la nube de Anthropic',
     speed: 'Rápido',
     tools: 'Excelentes',
     suggested: ['anthropic/claude-sonnet-5-5', 'anthropic/claude-opus-5-5', 'anthropic/claude-opus-5'],
-    login: ['models', 'auth', 'login', '--provider', 'anthropic'],
+    featured: true,
+    button: 'Entrar con Claude',
+    credential: 'claude-cli',
   },
   {
     id: 'claude-key',
@@ -122,13 +134,15 @@ export const BRAINS: Brain[] = [
     group: 'paid',
     provider: 'openai',
     access: 'login',
-    summary: 'Usa tu plan de ChatGPT. Se inicia sesión una vez en el navegador.',
+    summary: 'Usa tu plan de ChatGPT (Plus, Pro, Business…). Inicias sesión una vez en el navegador.',
     cost: 'Incluido en tu plan de ChatGPT',
     privacy: 'En la nube de OpenAI',
     speed: 'Rápido',
     tools: 'Excelentes',
     suggested: ['openai/gpt-6-astra', 'openai/gpt-5.5'],
-    login: ['models', 'auth', 'login', '--provider', 'openai'],
+    login: ['models', 'auth', 'login', '--provider', 'openai', '--set-default'],
+    featured: true,
+    button: 'Entrar con ChatGPT',
   },
   {
     id: 'openai-key',
@@ -164,12 +178,23 @@ export function findBrain(id: string): Brain | undefined {
   return BRAINS.find((b) => b.id === id);
 }
 
-/** The brain a model belongs to, from its provider; `claude-key` and `openai-key` stand for both ways in. */
-export function brainForModel(model: string | null): Brain | undefined {
+/** The name OpenClaw lists a brain's credentials under once it is connected. */
+export function credentialOf(brain: Brain): string {
+  return brain.credential ?? brain.provider;
+}
+
+/**
+ * The brain a model belongs to, from its provider and the credentials OpenClaw has. A Claude model
+ * runs on the Claude plan when OpenClaw has a Claude Code login; OpenAI keys and ChatGPT sign-ins
+ * look the same, so an OpenAI model counts as the ChatGPT plan, the usual way in.
+ */
+export function brainForModel(model: string | null, providers: string[] = []): Brain | undefined {
   if (!model) return undefined;
   const provider = model.split('/')[0];
   if (provider === 'openrouter') return model.endsWith(':free') ? findBrain('openrouter-free') : findBrain('other');
-  return BRAINS.find((b) => b.provider === provider && b.access !== 'login') ?? BRAINS.find((b) => b.provider === provider);
+  if (provider === 'anthropic') return findBrain(providers.includes('claude-cli') ? 'claude-plan' : 'claude-key');
+  if (provider === 'openai') return findBrain('chatgpt-plan');
+  return BRAINS.find((b) => b.provider === provider && !b.featured) ?? BRAINS.find((b) => b.provider === provider);
 }
 
 /** The model to use from what the provider offers: a suggested one, else the first that fits. */
@@ -195,6 +220,23 @@ export function onboardArgs(options: { installDaemon: boolean }): string[] {
     '--skip-channels',
     '--auth-choice',
     'skip',
+    '--json',
+  ];
+}
+
+/**
+ * Connects a Claude plan: OpenClaw checks that Claude Code is signed in and runs Claude models through
+ * it. The first time it also does OpenClaw's own first setup.
+ */
+export function claudeArgs(firstTime: boolean): string[] {
+  return [
+    'onboard',
+    '--non-interactive',
+    '--accept-risk',
+    '--auth-choice',
+    'anthropic-cli',
+    ...(firstTime ? ['--flow', 'quickstart', '--mode', 'local', '--install-daemon'] : ['--skip-daemon']),
+    '--skip-channels',
     '--json',
   ];
 }

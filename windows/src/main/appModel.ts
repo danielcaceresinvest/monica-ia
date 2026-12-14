@@ -103,7 +103,7 @@ export class AppModel implements ConversationEffects {
       log: logger.write,
       locate: () => this.locate(),
     });
-    this.cerebro = new Cerebro({ locate: () => this.locate(), log: logger.write });
+    this.cerebro = new Cerebro({ locate: () => this.locate(), log: logger.write, openUrl: (url) => shell.openExternal(url) });
     this.engine = new EngineHost(path.join(paths.out, 'engine.js'), logger.write);
     this.speech = new SpeechOut(
       this.engine,

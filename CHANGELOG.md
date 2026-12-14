@@ -6,6 +6,7 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ### Añadido
 
+- Windows y Linux: en la ventana **Cerebro de Mónica** ya no hace falta pegar claves. La pantalla principal tiene **Entrar con OpenRouter** (gratis), **Entrar con ChatGPT** y **Entrar con Claude**, que inician sesión en el navegador; Mónica instala Claude Code si falta. Las claves API, Ollama y otros proveedores pasan a **Avanzado**. Se puede cancelar un inicio de sesión que espera al navegador.
 - Mac: la misma ventana **Cerebro de Mónica**, nativa, en el menú y en Ajustes, con la lógica en `VOLMVoiceCore` y sus tests.
 - Windows y Linux: ventana **Cerebro de Mónica** para elegir el modelo, gratis (Ollama, OpenRouter, Groq, Gemini) o de pago (Claude y ChatGPT con suscripción, claves API, otros proveedores). Instala OpenClaw con su instalador oficial si falta, hace su configuración inicial y se abre sola cuando Mónica no encuentra OpenClaw.
 - Versiones con número único para las tres plataformas, este CHANGELOG y los scripts `scripts/version.mjs` y `scripts/release.sh` para publicar cada versión con sus instaladores.

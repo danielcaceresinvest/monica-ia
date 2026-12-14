@@ -50,21 +50,29 @@ Queda en el menú de aplicaciones como VOLM Voice, y registra los enlaces `volm-
 Mónica oye y habla en tu ordenador, pero para pensar usa un modelo de IA a través de OpenClaw. La ventana **Cerebro de Mónica** (bandeja › Cerebro de Mónica…, o Ajustes › OpenClaw) lo prepara todo:
 
 - **Si no tienes OpenClaw**, lo instala con su instalador oficial: en macOS y Linux, `install-cli.sh`, sin permisos de administrador y dentro de `~/.openclaw`; en Windows, `install.ps1`. Se abre sola al arrancar si Mónica no encuentra OpenClaw.
-- **Eliges el modelo**, gratis o de pago:
+- **Eliges el modelo iniciando sesión**, sin copiar ni pegar claves. La pantalla principal tiene tres botones:
 
-<p align="center"><img src="docs/cerebro.png" width="520" alt="La ventana Cerebro de Mónica con Groq en uso y la lista de cerebros gratis y de pago"></p>
+<p align="center"><img src="docs/cerebro.png" width="520" alt="La ventana Cerebro de Mónica con los botones Entrar con OpenRouter, Entrar con Claude y Entrar con ChatGPT, y ChatGPT en uso"></p>
+
+| Botón | Coste | Qué pasa |
+| --- | --- | --- |
+| Entrar con OpenRouter | Gratis, con límite diario | Se abre OpenRouter en el navegador; creas una cuenta gratis o entras con la tuya. OpenRouter le da a Mónica una clave, que va directa a OpenClaw sin que la veas. OpenClaw prueba los modelos gratis y se queda con el mejor que sabe usar herramientas |
+| Entrar con ChatGPT | Incluido en tu plan de ChatGPT | OpenClaw abre el inicio de sesión de ChatGPT en el navegador |
+| Entrar con Claude | Incluido en tu plan Pro o Max | Si no tienes Claude Code, Mónica lo instala con el instalador oficial de Anthropic. Inicias sesión en el navegador y OpenClaw usa Claude a través de Claude Code |
+
+En macOS y Linux los inicios de sesión de ChatGPT y Claude corren en una terminal oculta y solo ves el navegador. En Windows se abre una ventana de consola que se cierra sola al terminar. Mientras espera al navegador, la ventana ofrece abrir otra vez la página de inicio de sesión y un botón **Cancelar**.
+
+En **Avanzado** siguen las otras formas, para quien las prefiera:
 
 | Cerebro | Coste | Qué necesitas |
 | --- | --- | --- |
 | En tu ordenador (Ollama) | Gratis, y nada sale de tu ordenador | [Ollama](https://ollama.com/download) con un modelo descargado y un equipo con bastante memoria |
-| OpenRouter, modelos gratis | Gratis, con límite diario | Una clave gratuita de OpenRouter. OpenClaw prueba los modelos gratis y se queda con el mejor que sabe usar herramientas |
 | Groq | Cuota gratuita | Una clave de Groq. Muy rápido, va bien para hablar |
 | Google Gemini | Cuota gratuita | Una clave de Google AI Studio. En el plan gratis, Google puede usar lo que preguntas |
-| Claude o ChatGPT, con tu suscripción | Incluido en tu plan | Iniciar sesión una vez, en la terminal que abre Mónica |
 | Claude u OpenAI, con clave API | Pago por uso | Una clave de pago |
 | Otro proveedor | Según el proveedor | El asistente de OpenClaw, en una terminal |
 
-La primera vez, Mónica hace la configuración inicial de OpenClaw (Gateway local como servicio) y te pide aceptar su aviso: el agente puede leer y cambiar archivos y ejecutar órdenes en tu ordenador. Las claves se guardan en OpenClaw, nunca en la configuración de Mónica, y se le pasan por la entrada estándar, no en la línea de órdenes. Los modelos gratis suelen usar peor las herramientas (correo, agenda, web) y tardan más en contestar.
+La primera vez, Mónica hace la configuración inicial de OpenClaw (Gateway local como servicio) y te pide aceptar su aviso: el agente puede leer y cambiar archivos y ejecutar órdenes en tu ordenador. Las claves y los inicios de sesión se guardan en OpenClaw (o en Claude Code), nunca en la configuración de Mónica; las claves se le pasan por la entrada estándar, no en la línea de órdenes. Los modelos gratis suelen usar peor las herramientas (correo, agenda, web) y tardan más en contestar.
 
 ## Uso
 

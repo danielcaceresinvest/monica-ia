@@ -39,6 +39,8 @@ export class Interface {
   private stage: BrowserWindow | null = null;
   private settings: BrowserWindow | null = null;
   private cerebro: BrowserWindow | null = null;
+  /** Sign-in pages shown during a brain setup, which the Cerebro window may open again. */
+  private readonly signInUrls = new Set<string>();
   private hideTimer: NodeJS.Timeout | null = null;
   private levelTimer: NodeJS.Timeout;
   private readonly fonts: Look['fonts'];
@@ -311,18 +313,27 @@ export class Interface {
         key: typeof request?.key === 'string' ? request.key : undefined,
         model: typeof request?.model === 'string' && request.model ? request.model : undefined,
         acceptRisk: request?.acceptRisk === true,
+        signInAgain: request?.signInAgain === true,
       };
-      const result = await cerebro.apply(clean, (line) => this.cerebroLine(line));
+      const result = await cerebro.apply(clean, {
+        line: (line) => this.cerebroLine(line),
+        url: (url) => {
+          this.signInUrls.add(url);
+          this.cerebro?.webContents.send(C.url, url);
+        },
+      });
       if (result.ok) this.model.brainChanged();
       return result;
     });
     ipcMain.handle(C.terminal, (_e, what: { brain?: string; wizard?: boolean }) =>
       cerebro.openTerminal({ brain: typeof what?.brain === 'string' ? what.brain : undefined, wizard: what?.wizard === true }),
     );
+    ipcMain.on(C.cancel, () => cerebro.cancel());
     ipcMain.on(C.openUrl, (_e, url: string) => {
-      // Only the links the catalog carries: key pages and downloads.
+      // Only the links the catalog carries (key pages, downloads) and the sign-in pages OpenClaw,
+      // Claude Code or OpenRouter just showed.
       const known = BRAINS.flatMap((b) => [b.keyUrl, b.downloadUrl]).filter(Boolean);
-      if (known.includes(url)) void shell.openExternal(url);
+      if (known.includes(url) || this.signInUrls.has(url)) void shell.openExternal(url);
     });
   }
 }
