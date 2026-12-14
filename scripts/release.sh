@@ -1,0 +1,105 @@
+#!/bin/bash
+# Publishes a version of Mónica on GitHub: checks it, builds every installer and creates the release.
+# Needs a Mac (the .dmg), Node.js and gh signed in. Run it on an up-to-date main after merging the
+# release/X.Y.Z pull request made with scripts/version.mjs.
+#
+#   scripts/release.sh             publish the version in Info.plist and windows/package.json
+#   scripts/release.sh --dry-run   check and build everything, publish nothing
+#   scripts/release.sh --pre       publish as a pre-release (not shown as the latest version)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+DRY=0
+PRE=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    --pre) PRE=1 ;;
+    *) echo "usage: scripts/release.sh [--dry-run] [--pre]" >&2; exit 1 ;;
+  esac
+done
+
+fail() { echo "release: $*" >&2; exit 1; }
+# Problems that block publishing; a dry run only warns about them.
+must() { if [[ $DRY == 1 ]]; then echo "release: warning: $*" >&2; else fail "$*"; fi; }
+
+MAC="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
+WIN="$(node -p "require('./windows/package.json').version")"
+[[ "$MAC" == "$WIN" ]] || fail "Info.plist says $MAC and windows/package.json says $WIN: run node scripts/version.mjs X.Y.Z"
+VERSION="$MAC"
+TAG="v$VERSION"
+
+# The changelog entry becomes the release notes.
+NOTES="$(node -e '
+  const text = require("fs").readFileSync("CHANGELOG.md", "utf8");
+  const head = `## [${process.argv[1]}]`;
+  const start = text.indexOf(head);
+  if (start < 0) process.exit(1);
+  const body = text.slice(text.indexOf("\n", start) + 1);
+  const end = body.search(/^## \[|^\[Sin publicar\]: /m);
+  process.stdout.write((end < 0 ? body : body.slice(0, end)).trim());
+' "$VERSION")" || fail "CHANGELOG.md has no entry for $VERSION: run node scripts/version.mjs $VERSION"
+
+[[ -z "$(git status --porcelain)" ]] || must "there are uncommitted changes"
+[[ "$(git branch --show-current)" == "main" ]] || must "releases are made from main"
+git fetch -q origin main --tags
+[[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || must "main is not in sync with origin/main"
+if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || gh release view "$TAG" >/dev/null 2>&1; then
+  must "$TAG already exists"
+fi
+SHA="$(git rev-parse HEAD)"
+
+echo "== $TAG ($SHA)"
+echo "== checks"
+swift test
+(cd windows && npm ci && npm run models && npm run typecheck && npm test && npm run e2e)
+
+echo "== installers"
+./build.sh --dmg
+(cd windows && rm -rf dist && npm run dist:win && npm run dist:linux)
+
+OUT="build/release/$TAG"
+rm -rf "$OUT"
+mkdir -p "$OUT"
+FILES=(
+  "build/VOLM-Voice-$VERSION.dmg"
+  "windows/dist/VOLM-Voice-$VERSION-setup.exe"
+  "windows/dist/VOLM-Voice-$VERSION-amd64.deb"
+  "windows/dist/VOLM-Voice-$VERSION-arm64.deb"
+)
+for file in "${FILES[@]}"; do
+  [[ -f "$file" ]] || fail "missing $file"
+  cp "$file" "$OUT/"
+done
+(cd "$OUT" && shasum -a 256 VOLM-Voice-* > SHA256SUMS.txt)
+
+cat > "$OUT/notes.md" <<NOTES
+$NOTES
+
+## Descargas
+
+| Sistema | Archivo |
+| --- | --- |
+| macOS 26, Apple Silicon e Intel | \`VOLM-Voice-$VERSION.dmg\` |
+| Windows 10 y 11, 64 bits | \`VOLM-Voice-$VERSION-setup.exe\` |
+| Linux x64 (Ubuntu, Debian…) | \`VOLM-Voice-$VERSION-amd64.deb\` |
+| Linux ARM64 | \`VOLM-Voice-$VERSION-arm64.deb\` |
+
+Hace falta [OpenClaw](https://github.com/openclaw/openclaw) instalado y configurado. Los instaladores no están firmados: la primera vez, Windows SmartScreen avisa («Más información» › «Ejecutar de todas formas») y macOS bloquea la app (Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente»). En Linux: \`sudo apt install ./VOLM-Voice-$VERSION-amd64.deb\`.
+
+Cómo instalar y configurar: [README](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/README.md) y [Windows y Linux](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/windows/README.md). \`SHA256SUMS.txt\` tiene las sumas de comprobación.
+NOTES
+
+echo "== $OUT"
+ls -l "$OUT"
+if [[ $DRY == 1 ]]; then
+  echo "dry run: nothing published. Release notes in $OUT/notes.md"
+  exit 0
+fi
+
+FLAGS=(--latest)
+if [[ $PRE == 1 ]]; then FLAGS=(--prerelease --latest=false); fi
+gh release create "$TAG" --target "$SHA" --title "Mónica $VERSION" --notes-file "$OUT/notes.md" "${FLAGS[@]}" \
+  "$OUT"/VOLM-Voice-* "$OUT/SHA256SUMS.txt"
+git fetch -q origin --tags
+echo "published $TAG"

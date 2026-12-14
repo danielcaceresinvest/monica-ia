@@ -1,23 +1,53 @@
-# VOLM Voice — Mónica en tu Mac
+# VOLM Voice — Mónica, tu asistente de voz
 
-Asistente de voz para macOS. Dices «Mónica», le hablas en español y te contesta con una voz natural de Siri. El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): Mónica puede leer tu correo, mirar tu agenda, buscar en la web o usar el ordenador, según las herramientas que tenga tu agente.
+[![Versión](https://img.shields.io/github/v/release/danielcaceresinvest/monica-ia?label=versi%C3%B3n)](https://github.com/danielcaceresinvest/monica-ia/releases/latest)
+[![Licencia](https://img.shields.io/github/license/danielcaceresinvest/monica-ia?label=licencia)](LICENSE)
 
-El reconocimiento de voz y la síntesis se hacen en tu Mac. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
+Asistente de voz en español para **macOS, Windows y Linux**. Dices «Mónica», le hablas y te contesta con voz. El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): Mónica puede leer tu correo, mirar tu agenda, buscar en la web o usar el ordenador, según las herramientas que tenga tu agente.
 
-> **¿Usas Windows o Linux?** Hay una versión para los dos en [`windows/`](windows/README.md), con la misma conversación, la isla, el orbe y el modo clase.
+El reconocimiento de voz y la síntesis se hacen en tu ordenador. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
-## Requisitos
+<p align="center"><img src="windows/docs/isla.png" width="430" alt="La isla de Mónica con una tarjeta de confirmación para enviar un correo"></p>
 
-- Mac con Apple Silicon y **macOS 26** o posterior.
-- **Xcode** o las Command Line Tools con Swift 6 (`xcode-select --install`).
-- **OpenClaw** instalado y configurado, con el comando `openclaw` en `/opt/homebrew/bin`, `/usr/local/bin` o `~/.local/bin`. Comprueba que `openclaw acp` funciona en la terminal.
+## Descargas
+
+Los instaladores de cada versión están en [**Releases**](https://github.com/danielcaceresinvest/monica-ia/releases/latest):
+
+| Sistema | Archivo | Cómo se instala |
+| --- | --- | --- |
+| macOS 26 (Apple Silicon e Intel) | `VOLM-Voice-<versión>.dmg` | Arrastra VOLM Voice a Aplicaciones. |
+| Windows 10 y 11 (64 bits) | `VOLM-Voice-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
+| Linux x64 / ARM64 (Ubuntu, Debian…) | `VOLM-Voice-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./VOLM-Voice-<versión>-amd64.deb` |
+
+En todos hace falta **OpenClaw** instalado y configurado: comprueba que `openclaw acp` funciona en la terminal.
+
+Los instaladores no están firmados. La primera vez, Windows SmartScreen avisa: pulsa «Más información» y «Ejecutar de todas formas». macOS bloquea la app: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
+
+Qué cambia en cada versión: [CHANGELOG.md](CHANGELOG.md).
+
+| | Mac | Windows y Linux |
+| --- | --- | --- |
+| App | Nativa, en Swift (esta carpeta) | Electron + TypeScript ([`windows/`](windows/README.md)) |
+| Reconocimiento de voz | El de macOS | Kroko (sherpa-onnx), sin conexión |
+| Voz | Siri | Piper (sherpa-onnx), sin conexión |
+| Hablar sin decir «Mónica» | Menú › Hablar con Mónica, o mantener ⌥ derecha | Bandeja › Hablar con Mónica; en Windows, también manteniendo Ctrl derecha |
+
+El resto de este documento es para el Mac. Windows y Linux tienen su propia guía en [`windows/README.md`](windows/README.md).
+
+## Mac
+
+### Requisitos
+
+- **macOS 26** o posterior, en Apple Silicon o Intel.
+- **OpenClaw** con el comando `openclaw` en `/opt/homebrew/bin`, `/usr/local/bin` o `~/.local/bin`.
 - Una **voz de Siri en español** descargada: Ajustes del Sistema › Accesibilidad › Contenido leído › Voz del sistema › Gestionar voces. Por defecto se usa `com.apple.siri.natural.Luisa`.
+- Para compilar: **Xcode** o las Command Line Tools con Swift 6 (`xcode-select --install`).
 
-## Instalación
+### Instalación desde el código
 
 ```bash
-git clone https://github.com/danielcaceresinvest/volm-voice.git
-cd volm-voice
+git clone https://github.com/danielcaceresinvest/monica-ia.git
+cd monica-ia
 ./make-cert.sh   # una sola vez: certificado local para que macOS recuerde los permisos
 ./build.sh       # compila e instala en ~/Applications/VOLM Voice.app
 open ~/Applications/"VOLM Voice.app"
@@ -27,15 +57,9 @@ La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz.
 
 `make-cert.sh` crea un certificado autofirmado «VOLM Dev» en tu llavero. Es opcional: sin él la app se firma ad hoc y macOS vuelve a pedir los permisos tras cada compilación.
 
-### Instalador para compartir
+`./build.sh --dmg` genera `build/VOLM-Voice-<versión>.dmg`, para Apple Silicon e Intel, sin instalar nada en tu Mac y sin las fuentes de pago. Es el `.dmg` que se publica en cada versión.
 
-```bash
-./build.sh --dmg   # build/VOLM-Voice-<versión>.dmg, para Apple Silicon e Intel
-```
-
-El `.dmg` no instala nada en tu Mac ni lleva las fuentes de pago. Quien lo reciba arrastra VOLM Voice a Aplicaciones. La app no está notarizada por Apple, así que la primera vez macOS la bloquea: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
-
-## Uso
+### Uso
 
 - «Mónica, ¿qué tiempo hace en Sevilla?» — la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
@@ -44,7 +68,7 @@ El `.dmg` no instala nada en tu Mac ni lleva las fuentes de pago. Quien lo recib
 
 Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase.
 
-## Configuración
+### Configuración
 
 `~/Library/Application Support/VOLM Voice/config.json` se crea al primer arranque. Campos útiles:
 
@@ -60,17 +84,17 @@ Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenC
 
 Reinicia la app tras editar el archivo.
 
-### Enlaces
+#### Enlaces
 
 - `volm-voice://listen`, `volm-voice://stop`, `volm-voice://stage`
 - `volm-voice://ask?key=<urlKey>&q=<pregunta>` — le pregunta algo.
 - `volm-voice://say?key=<urlKey>&text=<texto>` — dice un aviso en voz alta (útil para tareas en segundo plano).
 
-## Tipografía
+### Tipografía
 
-La interfaz está diseñada con Suisse Int'l, una fuente de pago que **no** se incluye en el repositorio. Sin ella se usa la fuente del sistema. Si tienes licencia, copia los `.otf` en `Resources/Fonts/` antes de ejecutar `./build.sh`.
+La interfaz está diseñada con Suisse Int'l, una fuente de pago que **no** se incluye en el repositorio ni en los instaladores. Sin ella se usa la fuente del sistema. Si tienes licencia, copia los `.otf` en `Resources/Fonts/` antes de ejecutar `./build.sh`.
 
-## Desarrollo
+### Desarrollo
 
 ```bash
 swift build
@@ -81,6 +105,10 @@ swift test
 
 Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`.
 
+## Versiones
+
+Mónica sigue [versionado semántico](https://semver.org/lang/es/) y todas las plataformas comparten el mismo número. Cada versión tiene su etiqueta `vX.Y.Z`, su entrada en [CHANGELOG.md](CHANGELOG.md) y sus instaladores en [Releases](https://github.com/danielcaceresinvest/monica-ia/releases). Cómo se publica una versión: [CONTRIBUTING.md](CONTRIBUTING.md#versiones).
+
 ## Contribuir
 
 El proyecto es de la comunidad. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y abre un issue o un pull request.
@@ -88,3 +116,5 @@ El proyecto es de la comunidad. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y abre un
 ## Licencia
 
 [GPL-3.0](LICENSE). Puedes usar, estudiar, modificar y compartir el código. Si distribuyes una versión modificada, debe publicarse también bajo GPL-3.0, con su código fuente.
+
+Los modelos de voz de Windows y Linux se descargan en el primer arranque y tienen su propia licencia: están en [`windows/README.md`](windows/README.md#modelos-y-licencias).
