@@ -32,8 +32,12 @@ public struct CLIResult: Sendable {
 }
 
 /// Runs one program to the end, collecting its output. Never throws: a failure to start is code -1.
+///
+/// `holdStdin` keeps standard input open and empty until the program ends: a sign-in in a hidden
+/// terminal (`script`) must never see an end of input, which it would pass on as Ctrl-D.
 public func runProcess(_ executable: URL, _ arguments: [String], environment: [String: String], input: String? = nil,
-                       timeout: TimeInterval = 120, onLine: (@Sendable (String) -> Void)? = nil) async -> CLIResult {
+                       holdStdin: Bool = false, timeout: TimeInterval = 120, cancel: CancelToken? = nil,
+                       onLine: (@Sendable (String) -> Void)? = nil) async -> CLIResult {
     final class Box: @unchecked Sendable {
         let lock = NSLock()
         var out = Data(), err = Data(), partial = "", done = false
@@ -46,7 +50,7 @@ public func runProcess(_ executable: URL, _ arguments: [String], environment: [S
     let outPipe = Pipe(), errPipe = Pipe(), inPipe = Pipe()
     process.standardOutput = outPipe
     process.standardError = errPipe
-    process.standardInput = input == nil ? FileHandle.nullDevice : inPipe
+    process.standardInput = input == nil && !holdStdin ? FileHandle.nullDevice : inPipe
     let feed: @Sendable (Data, Bool) -> Void = { data, isErr in
         box.lock.lock()
         if isErr { box.err.append(data) } else { box.out.append(data) }
@@ -68,6 +72,7 @@ public func runProcess(_ executable: URL, _ arguments: [String], environment: [S
             box.lock.unlock()
             outPipe.fileHandleForReading.readabilityHandler = nil
             errPipe.fileHandleForReading.readabilityHandler = nil
+            if holdStdin { try? inPipe.fileHandleForWriting.close() }
             // Whatever is still in the pipes after the process ended.
             let restOut = outPipe.fileHandleForReading.readDataToEndOfFile()
             let restErr = errPipe.fileHandleForReading.readDataToEndOfFile()
@@ -102,6 +107,10 @@ public func runProcess(_ executable: URL, _ arguments: [String], environment: [S
                 finish(-1, "timed out after \(Int(timeout)) s")
             }
         }
+        cancel?.onCancel {
+            if process.isRunning { process.terminate() }
+            finish(-1, "cancelled")
+        }
     }
 }
 
@@ -119,9 +128,19 @@ public struct OpenClawCLI: Sendable {
 
     public var label: String { ([executable.path] + prefix).joined(separator: " ") }
 
-    public func run(_ args: [String], input: String? = nil, timeout: TimeInterval = 120,
+    public func run(_ args: [String], input: String? = nil, extraEnvironment: [String: String] = [:], holdStdin: Bool = false,
+                    timeout: TimeInterval = 120, cancel: CancelToken? = nil,
                     onLine: (@Sendable (String) -> Void)? = nil) async -> CLIResult {
-        await runProcess(executable, prefix + args, environment: environment, input: input, timeout: timeout, onLine: onLine)
+        await runProcess(executable, prefix + args, environment: environment.merging(extraEnvironment) { _, new in new },
+                         input: input, holdStdin: holdStdin, timeout: timeout, cancel: cancel, onLine: onLine)
+    }
+
+    /// Runs a sign-in that insists on a terminal, in a hidden one: `script` gives it a pseudo-terminal
+    /// and Foundation's pipes (real pipes, unlike Node's) feed it an input that never ends.
+    public func runInTerminal(_ args: [String], timeout: TimeInterval = 600, cancel: CancelToken? = nil,
+                              onLine: (@Sendable (String) -> Void)? = nil) async -> CLIResult {
+        await runProcess(URL(fileURLWithPath: "/usr/bin/script"), ["-q", "/dev/null", executable.path] + prefix + args,
+                         environment: environment, holdStdin: true, timeout: timeout, cancel: cancel, onLine: onLine)
     }
 }
 
@@ -132,12 +151,33 @@ public final class CerebroService: @unchecked Sendable {
 
     private let locate: @Sendable () -> OpenClawCLI?
     private let log: @Sendable (String) -> Void
+    private let openURL: @Sendable (URL) -> Void
+    private let exchange: OpenRouterSignIn.Exchange?
+    private let locateClaude: @Sendable () -> OpenClawCLI?
+    private let claudeInstaller: (URL, [String])
     private let lock = NSLock()
     private var busy = false
+    private var current: CancelToken?
 
-    public init(locate: @escaping @Sendable () -> OpenClawCLI?, log: @escaping @Sendable (String) -> Void = { _ in }) {
+    /// `openURL` opens the OpenRouter sign-in in the browser; `exchange`, `locateClaude` and
+    /// `claudeInstaller` are for tests.
+    public init(locate: @escaping @Sendable () -> OpenClawCLI?, log: @escaping @Sendable (String) -> Void = { _ in },
+                openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil,
+                locateClaude: (@Sendable () -> OpenClawCLI?)? = nil, claudeInstaller: (URL, [String])? = nil) {
         self.locate = locate
         self.log = log
+        self.openURL = openURL
+        self.exchange = exchange
+        self.locateClaude = locateClaude ?? { ClaudeCode.locate(environment: OpenClawCLIEnvironment.current()) }
+        self.claudeInstaller = claudeInstaller ?? (URL(fileURLWithPath: "/bin/bash"), ["-c", ClaudeCode.installLine])
+    }
+
+    /// Stops the setup in progress, such as a sign-in waiting for the browser.
+    public func cancel() {
+        lock.lock()
+        let token = current
+        lock.unlock()
+        token?.cancel()
     }
 
     public func status() async -> CerebroStatus {
@@ -157,7 +197,7 @@ public final class CerebroService: @unchecked Sendable {
         let info = Brains.parseJSONTail(m.stdout) as? [String: Any]
         s.model = info?["resolvedDefault"] as? String
         s.providers = (((info?["auth"] as? [String: Any])?["providers"] as? [[String: Any]]) ?? []).compactMap { $0["provider"] as? String }
-        s.brain = Brains.forModel(s.model)?.id
+        s.brain = Brains.forModel(s.model, providers: s.providers)?.id
         if s.model != nil, s.configured {
             s.ready = await cli.run(["models", "status", "--check"], timeout: 60).code == 0
         }
@@ -190,52 +230,99 @@ public final class CerebroService: @unchecked Sendable {
     }
 
     /// Connects a brain and makes it OpenClaw's default model.
-    public func apply(brain brainId: String, key: String?, model: String?, acceptRisk: Bool,
+    public func apply(brain brainId: String, key: String?, model: String?, acceptRisk: Bool, signInAgain: Bool = false,
+                      onURL: (@Sendable (URL) -> Void)? = nil,
                       onLine: @escaping @Sendable (String) -> Void) async -> CerebroResult {
         guard let brain = Brains.find(brainId) else { return CerebroResult(ok: false, message: "Ese cerebro no existe.") }
         guard claim() else { return CerebroResult(ok: false, message: "Espera a que termine lo anterior.") }
-        defer { release() }
+        let token = CancelToken()
+        track(token)
+        defer {
+            untrack(token)
+            release()
+        }
         let before = await status()
         guard before.found, let cli = locate() else { return CerebroResult(ok: false, message: "Primero hay que instalar OpenClaw.") }
+        let hasCredentials = before.providers.contains(brain.credentialName)
+        let cancelled = CerebroResult(ok: false, message: "Cancelado.")
 
-        func step(_ label: String, _ args: [String], input: String? = nil, timeout: TimeInterval = 180) async -> CLIResult {
+        func step(_ label: String, _ args: [String], input: String? = nil, timeout: TimeInterval = 180,
+                  env: [String: String] = [:]) async -> CLIResult {
             onLine(label)
             log("cerebro: openclaw \(redact(args).joined(separator: " "))")
-            return await cli.run(args, input: input, timeout: timeout, onLine: { if readable($0) { onLine($0) } })
+            return await cli.run(args, input: input, extraEnvironment: env, timeout: timeout, cancel: token,
+                                 onLine: { if readable($0) { onLine($0) } })
         }
 
         if brain.access == .local {
             let r = await step("Conectando con Ollama…", Brains.ollamaArgs(model: model, firstTime: !before.configured), timeout: 15 * 60)
             guard r.code == 0 else {
-                return CerebroResult(ok: false, message: failure("No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?", r))
+                return token.isCancelled ? cancelled
+                    : CerebroResult(ok: false, message: failure("No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?", r))
+            }
+            return await done(onLine)
+        }
+
+        if !before.configured, !acceptRisk {
+            return CerebroResult(ok: false, message: "Para la primera configuración tienes que aceptar el aviso de seguridad.")
+        }
+
+        if brain.id == "claude-plan" {
+            // Claude Code signs in first; then OpenClaw's onboarding takes the Claude plan, and does its
+            // own first setup too when there is none.
+            let claude = await claudeReady(onURL: onURL, onLine: onLine, cancel: token)
+            guard claude.ok else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: claude.message) }
+            let env = claude.dir.map { ["PATH": "\($0):\(cli.environment["PATH"] ?? "")"] } ?? [:]
+            let r = await step("Conectando Claude con OpenClaw…", Brains.claudeArgs(firstTime: !before.configured), timeout: 10 * 60, env: env)
+            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo conectar Claude", r)) }
+            if let model {
+                let set = await step("Eligiendo \(model)…", ["models", "set", model])
+                guard set.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo elegir \(model)", set)) }
             }
             return await done(onLine)
         }
 
         if !before.configured {
-            guard acceptRisk else {
-                return CerebroResult(ok: false, message: "Para la primera configuración tienes que aceptar el aviso de seguridad.")
-            }
             let r = await step("Preparando OpenClaw por primera vez…", Brains.onboardArgs(installDaemon: true), timeout: 10 * 60)
-            guard r.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo preparar OpenClaw", r)) }
+            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo preparar OpenClaw", r)) }
         }
 
-        if brain.access == .key {
+        if brain.id == "openrouter-free", !hasCredentials || signInAgain {
+            onLine("Abriendo OpenRouter en el navegador…")
+            let open = openURL
+            let key: String
+            do {
+                key = try await OpenRouterSignIn.signIn(openURL: { url in onURL?(url); open(url) }, exchange: exchange, cancel: token)
+            } catch {
+                return CerebroResult(ok: false, message: (error as? SignInError)?.message ?? "No se pudo entrar en OpenRouter: \(error)")
+            }
+            onLine("Sesión iniciada en OpenRouter.")
+            let saved = await step("Guardando el acceso en OpenClaw…", ["models", "auth", "paste-api-key", "--provider", "openrouter"], input: key + "\n")
+            guard saved.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo guardar el acceso", saved)) }
+        } else if brain.id == "chatgpt-plan", !hasCredentials || signInAgain {
+            onLine("Abriendo ChatGPT en el navegador…")
+            let r = await signInInTerminal(cli, brain.login, onURL: onURL, onLine: onLine, cancel: token)
+            guard r.code == 0 else {
+                return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo iniciar sesión en ChatGPT", r))
+            }
+            // --set-default already picked OpenAI's recommended model, unless the user chose one.
+            if model == nil { return await done(onLine) }
+        } else if brain.access == .key {
             let k = key?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !k.isEmpty {
                 let r = await step("Guardando la clave…", ["models", "auth", "paste-api-key", "--provider", brain.provider], input: k + "\n")
                 guard r.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo guardar la clave", r)) }
-            } else if !before.providers.contains(brain.provider) {
+            } else if !hasCredentials {
                 return CerebroResult(ok: false, message: "Pega la clave del proveedor.")
             }
-        } else if !before.providers.contains(brain.provider) {
+        } else if !hasCredentials {
             return CerebroResult(ok: false, message: "Todavía no hay sesión iniciada. Pulsa «Iniciar sesión» y sigue los pasos de la terminal.")
         }
 
         if brain.freeOnly, model == nil {
             // OpenClaw tries the free models with real calls and keeps the best one that can use tools.
             let r = await step("Probando los modelos gratis…", ["models", "scan", "--json", "--no-input", "--yes", "--set-default"], timeout: 10 * 60)
-            guard r.code == 0 else { return CerebroResult(ok: false, message: failure("Ningún modelo gratis respondió bien", r)) }
+            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("Ningún modelo gratis respondió bien", r)) }
             return await done(onLine)
         }
 
@@ -246,6 +333,50 @@ public final class CerebroService: @unchecked Sendable {
         let r = await step("Eligiendo \(chosen)…", ["models", "set", chosen])
         guard r.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo elegir \(chosen)", r)) }
         return await done(onLine)
+    }
+
+    /// Claude Code installed and signed in, installing it and opening the sign-in when needed.
+    private func claudeReady(onURL: (@Sendable (URL) -> Void)?, onLine: @escaping @Sendable (String) -> Void,
+                             cancel: CancelToken) async -> (ok: Bool, message: String, dir: String?) {
+        var claude = locateClaude()
+        if claude == nil {
+            onLine("Instalando Claude Code, el programa oficial de Anthropic…")
+            log("claude install: \(claudeInstaller.0.path) \(claudeInstaller.1.joined(separator: " "))")
+            let r = await runProcess(claudeInstaller.0, claudeInstaller.1, environment: OpenClawCLIEnvironment.current(),
+                                     timeout: 15 * 60, cancel: cancel, onLine: onLine)
+            log("claude install exited \(r.code)")
+            guard r.code == 0 else { return (false, failure("No se pudo instalar Claude Code", r), nil) }
+            claude = locateClaude()
+            guard claude != nil else { return (false, "Claude Code se instaló, pero Mónica no lo encuentra. Reinicia Mónica y vuelve a intentarlo.", nil) }
+        }
+        guard let claude else { return (false, "No se encuentra Claude Code.", nil) }
+        let dir = claude.prefix.isEmpty ? claude.executable.deletingLastPathComponent().path : nil
+        func signedIn() async -> Bool {
+            ClaudeCode.signedIn(await claude.run(["auth", "status", "--json"], timeout: 30, cancel: cancel).stdout)
+        }
+        if await signedIn() { return (true, "", dir) }
+        onLine("Abriendo Claude en el navegador…")
+        let login = await signInInTerminal(claude, ["auth", "login", "--claudeai"], onURL: onURL, onLine: onLine, cancel: cancel)
+        guard login.code == 0, await signedIn() else { return (false, failure("No se pudo iniciar sesión en Claude", login), nil) }
+        onLine("Sesión iniciada en Claude.")
+        return (true, "", dir)
+    }
+
+    /// A sign-in that wants a terminal, in a hidden one, with its output cleaned for the window.
+    private func signInInTerminal(_ cli: OpenClawCLI, _ args: [String], onURL: (@Sendable (URL) -> Void)?,
+                                  onLine: @escaping @Sendable (String) -> Void, cancel: CancelToken) async -> CLIResult {
+        log("cerebro: sign-in \(cli.label) \(args.joined(separator: " "))")
+        final class Last: @unchecked Sendable { var line = "" }
+        let last = Last()
+        let r = await cli.runInTerminal(args, cancel: cancel, onLine: { raw in
+            for line in terminalLines(raw) {
+                if let url = urlIn(line) { onURL?(url) }
+                if line != last.line, readable(line) { onLine(line) }
+                last.line = line
+            }
+        })
+        log("cerebro: sign-in exited \(r.code)")
+        return CLIResult(code: r.code, stdout: terminalLines(r.stdout).joined(separator: "\n"), stderr: terminalLines(r.stderr).joined(separator: "\n"))
     }
 
     /// The shell line for OpenClaw's sign-in (subscriptions) or its full setup assistant, to run in Terminal.
@@ -266,6 +397,14 @@ public final class CerebroService: @unchecked Sendable {
         return CerebroResult(ok: true, message: message, status: after)
     }
 
+    private func track(_ token: CancelToken) {
+        lock.lock(); current = token; lock.unlock()
+    }
+
+    private func untrack(_ token: CancelToken) {
+        lock.lock(); if current === token { current = nil }; lock.unlock()
+    }
+
     private func claim() -> Bool {
         lock.lock(); defer { lock.unlock() }
         if busy { return false }
@@ -275,6 +414,17 @@ public final class CerebroService: @unchecked Sendable {
 
     private func release() {
         lock.lock(); busy = false; lock.unlock()
+    }
+}
+
+/// The environment for OpenClaw and Claude Code: apps started from the Finder get a short PATH, and
+/// both need to find node, and OpenClaw to find claude.
+public enum OpenClawCLIEnvironment {
+    public static func current() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        env["PATH"] = "\(home)/.local/bin:\(home)/.openclaw/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
+        return env
     }
 }
 
