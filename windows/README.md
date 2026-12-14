@@ -4,7 +4,7 @@ Mónica en Windows y Linux. Dices «Mónica», le hablas en español y te contes
 
 Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
-<p align="center"><img src="docs/isla.png" width="430" alt="La isla de Mónica con una tarjeta de confirmación para enviar un correo"></p>
+<p align="center"><img src="../docs/monica.gif" width="560" alt="Mónica escucha «¿qué tiempo hace en Sevilla?», consulta la web y contesta en subtítulos; después prepara un correo y pregunta «¿Lo envío?»"></p>
 
 ## Requisitos
 

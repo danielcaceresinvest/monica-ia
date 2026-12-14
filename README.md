@@ -1,13 +1,55 @@
-# VOLM Voice — Mónica, tu asistente de voz
+<h1 align="center">Mónica</h1>
 
-[![Versión](https://img.shields.io/github/v/release/danielcaceresinvest/monica-ia?label=versi%C3%B3n)](https://github.com/danielcaceresinvest/monica-ia/releases/latest)
-[![Licencia](https://img.shields.io/github/license/danielcaceresinvest/monica-ia?label=licencia)](LICENSE)
+<p align="center">
+  <b>Tu asistente de voz en español para macOS, Windows y Linux.</b><br>
+  Dices «Mónica», le hablas y te contesta con voz.
+</p>
 
-Asistente de voz en español para **macOS, Windows y Linux**. Dices «Mónica», le hablas y te contesta con voz. El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): Mónica puede leer tu correo, mirar tu agenda, buscar en la web o usar el ordenador, según las herramientas que tenga tu agente.
+<p align="center">
+  <a href="https://github.com/danielcaceresinvest/monica-ia/releases/latest"><img src="https://img.shields.io/github/v/release/danielcaceresinvest/monica-ia?label=versi%C3%B3n&color=4a86f5" alt="Versión"></a>
+  <a href="https://github.com/danielcaceresinvest/monica-ia/releases"><img src="https://img.shields.io/github/downloads/danielcaceresinvest/monica-ia/total?label=descargas&color=4a86f5" alt="Descargas"></a>
+  <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-0b1a3a" alt="macOS, Windows y Linux">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/danielcaceresinvest/monica-ia?label=licencia&color=0b1a3a" alt="Licencia"></a>
+</p>
 
-El reconocimiento de voz y la síntesis se hacen en tu ordenador. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
+<p align="center">
+  <img src="docs/monica.gif" width="640" alt="Mónica escucha «¿qué tiempo hace en Sevilla?», consulta la web y contesta en subtítulos; después prepara un correo y pregunta «¿Lo envío?» con los botones No y Sí, hazlo">
+</p>
 
-<p align="center"><img src="windows/docs/isla.png" width="430" alt="La isla de Mónica con una tarjeta de confirmación para enviar un correo"></p>
+<p align="center">
+  <a href="https://github.com/danielcaceresinvest/monica-ia/releases/latest"><b>Descargar</b></a> ·
+  <a href="#qué-hace">Qué hace</a> ·
+  <a href="#empieza-en-un-minuto">Empieza en un minuto</a> ·
+  <a href="windows/README.md">Windows y Linux</a> ·
+  <a href="CHANGELOG.md">Novedades</a>
+</p>
+
+## Qué hace
+
+- **Escucha su nombre.** «Mónica, ¿qué tiempo hace en Sevilla?»: el nombre y la pregunta pueden ir juntos. Tras la respuesta tienes unos segundos para seguir hablando sin repetirlo.
+- **Hace cosas por ti.** El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): según las herramientas que tenga, lee tu correo, mira tu agenda, busca en la web o usa el ordenador. Antes de algo delicado, como enviar un correo, te pregunta «¿Lo hago?».
+- **Sin pegar claves.** Eliges el modelo iniciando sesión en el navegador: OpenRouter (gratis), ChatGPT o Claude con tu plan.
+- **Tu voz se queda en tu ordenador.** El reconocimiento de voz y la síntesis se hacen en local. Solo sale lo que le pides, hacia el modelo que hayas elegido.
+- **Modo clase.** Una ventana grande con la gota y los subtítulos, para proyectar en clase o en una reunión.
+- **Resumen de la mañana.** A la hora que elijas te cuenta tu agenda, el correo importante y el tiempo.
+- **Se actualiza sola.** Avisa cuando hay una versión nueva en GitHub, la descarga, comprueba que no se ha alterado y la instala.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="windows/docs/cerebro.png" alt="Ventana Cerebro de Mónica con los botones Entrar con OpenRouter, Entrar con ChatGPT y Entrar con Claude"></td>
+    <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la gota grande y la respuesta de Mónica en subtítulos"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Cerebro de Mónica</b>: inicia sesión y listo.</td>
+    <td align="center"><b>Modo clase</b>: para la pantalla grande.</td>
+  </tr>
+</table>
+
+## Empieza en un minuto
+
+1. **Descarga** el instalador de tu sistema desde [Releases](https://github.com/danielcaceresinvest/monica-ia/releases/latest) (abajo tienes cuál elegir) y ábrelo.
+2. **Elige su cerebro** en menú › Cerebro de Mónica… Si no tienes OpenClaw, esa ventana se abre sola y Mónica lo instala. Pulsa **Entrar con OpenRouter** para empezar gratis, o entra con ChatGPT o Claude si tienes plan.
+3. **Habla.** Di «Mónica» y pregunta lo que quieras.
 
 ## Descargas
 
