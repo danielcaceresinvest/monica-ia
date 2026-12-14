@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SpeakJob, SpeechPCM } from '../../src/engine/synthesizer';
 import { SpeechOut } from '../../src/main/speechOut';
 
@@ -61,5 +61,39 @@ describe('speech out', () => {
     r.speech.playerStarted(1, 0);
     r.speech.lost();
     expect(r.events).toEqual(['start', 'end', 'end']);
+  });
+});
+
+describe('speech out watchdog', () => {
+  it('finishes a sentence at once when there is no engine or player', async () => {
+    const events: string[] = [];
+    const speech = new SpeechOut({ speak: () => {}, stop: () => {} }, { play: () => {}, stop: () => {} }, () => false);
+    speech.onSentenceStarted = () => events.push('start');
+    speech.onSentenceFinished = () => events.push('end');
+    speech.speak('Hola.');
+    expect(events).toEqual([]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(events).toEqual(['start', 'end']);
+  });
+
+  it('ends sentences that never come back', () => {
+    vi.useFakeTimers();
+    try {
+      const events: string[] = [];
+      const jobs: SpeakJob[] = [];
+      const speech = new SpeechOut({ speak: (j) => jobs.push(j), stop: () => {} }, { play: () => {}, stop: () => {} });
+      speech.onSentenceStarted = () => events.push('start');
+      speech.onSentenceFinished = () => events.push('end');
+      speech.speak('Sin audio.');
+      speech.speak('Con audio pero sin final.');
+      speech.handlePCM({ id: jobs[1].id, gen: 0, sampleRate: 1000, samples: new Float32Array(2000) });
+      vi.advanceTimersByTime(6_000);
+      expect(events).toEqual([]);
+      vi.advanceTimersByTime(1_500);
+      // The second one gave up after its 2 s plus 5 s of slack, closing the first too.
+      expect(events).toEqual(['start', 'end', 'start', 'end']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

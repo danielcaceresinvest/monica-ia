@@ -53,6 +53,8 @@ export class PushToTalk {
     private readonly onHold: (down: boolean) => void,
     private readonly log: (message: string) => void,
     private readonly platform: NodeJS.Platform = process.platform,
+    /** The poller keeps dying (PowerShell blocked, an antivirus): the key will not work. */
+    private readonly onFail: () => void = () => {},
   ) {}
 
   start(key: string): void {
@@ -91,6 +93,7 @@ export class PushToTalk {
       this.failures += 1;
       if (this.failures > 3) {
         this.log(`push-to-talk poller exited (${code}) too often, giving up`);
+        this.onFail();
         return;
       }
       this.log(`push-to-talk poller exited (${code}), restarting`);

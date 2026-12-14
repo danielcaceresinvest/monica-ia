@@ -22,6 +22,15 @@ if (process.argv.includes('--fake-openclaw')) {
   process.env.VOLM_OPENCLAW = JSON.stringify(['node', path.join(__dirname, '..', 'scripts', 'fake-openclaw.mjs')]);
 }
 
+/**
+ * The native speech libraries may open model files with narrow (non-Unicode) paths on Windows, which
+ * breaks on profiles like C:\Users\José. Such profiles keep the models in ProgramData instead.
+ */
+function asciiModelsDir(dir: string): string {
+  if (process.platform !== 'win32' || !/[^\x00-\x7f]/.test(dir)) return dir;
+  return path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'VOLM Voice', 'models');
+}
+
 function paths(): AppPaths {
   const userData = app.getPath('userData');
   const local = process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'VOLM Voice') : userData;
@@ -29,7 +38,7 @@ function paths(): AppPaths {
     userData,
     logs: app.getPath('logs'),
     // Models are big; on Windows they go to the local (not roaming) profile.
-    models: process.env.VOLM_MODELS_DIR ?? path.join(local, 'models'),
+    models: process.env.VOLM_MODELS_DIR ?? asciiModelsDir(path.join(local, 'models')),
     resources: app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(__dirname, '..', 'resources'),
     out: __dirname,
   };
