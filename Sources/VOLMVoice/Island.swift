@@ -119,7 +119,7 @@ struct CardView: View {
     let onAnswer: (Bool) -> Void
 
     private let paper = Color(nsColor: Palette.paper)
-    private let red = Color(nsColor: Palette.red)
+    private let accent = Color(nsColor: Palette.accent)
 
     private func mono(_ size: CGFloat) -> Font {
         Fonts.mono.map { Font.custom($0, size: size * scale) } ?? .system(size: size * scale, design: .monospaced)
@@ -133,10 +133,10 @@ struct CardView: View {
         Text(label.uppercased())
             .font(mono(9))
             .kerning(1.1)
-            .foregroundStyle(paper)
+            .foregroundStyle(filled ? Color(nsColor: Palette.onAccent) : paper)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8 * scale)
-            .background(Capsule().fill(filled ? red : paper.opacity(0.12)))
+            .background(Capsule().fill(filled ? accent : paper.opacity(0.12)))
             .contentShape(Capsule())
             .onTapGesture { onAnswer(yes) }
     }
@@ -146,7 +146,7 @@ struct CardView: View {
             HStack(alignment: .top, spacing: 10 * scale) {
                 Image(systemName: card.kind.symbol)
                     .font(.system(size: 14 * scale, weight: .medium))
-                    .foregroundStyle(card.needsAnswer ? red : paper)
+                    .foregroundStyle(card.needsAnswer ? accent : paper)
                     .frame(width: 18 * scale)
                 VStack(alignment: .leading, spacing: 3 * scale) {
                     Text(card.title)
@@ -185,7 +185,7 @@ struct IslandView: View {
     let onSize: (CGSize) -> Void
 
     private let paper = Color(nsColor: Palette.paper)
-    private let red = Color(nsColor: Palette.red)
+    private let accent = Color(nsColor: Palette.accent)
 
     private func mono(_ size: CGFloat) -> Font {
         Fonts.mono.map { Font.custom($0, size: size) } ?? .system(size: size, design: .monospaced)
@@ -199,7 +199,7 @@ struct IslandView: View {
         switch vm.state {
         case .offline: return paper.opacity(0.3)
         case .thinking, .listening: return paper
-        default: return red
+        default: return accent
         }
     }
 
@@ -215,7 +215,8 @@ struct IslandView: View {
         let closedWidth = hasNotch ? max(40, vm.notchWidth - IslandMetrics.restInsetWidth) : 120
         let closedHeight = hasNotch ? max(0, vm.notchHeight - IslandMetrics.restInsetHeight) : 0
         let open = IslandViewModel.isOpen(vm.state)
-        let orbSize: CGFloat = open ? 60 : 8
+        // The drop glows past its outline, so its canvas is larger than the 60 pt the layout keeps for it.
+        let orbSize: CGFloat = open ? 76 : 8
         let topRadius: CGFloat = open ? 12 : 7
         let textWidth = IslandMetrics.openWidth - 2 * topRadius - 44
 
@@ -278,7 +279,7 @@ struct IslandView: View {
             // At rest the orb hides inside the notch; it grows out of it as the island opens.
             OrbView(model: orb)
                 .frame(width: orbSize, height: orbSize)
-                .padding(.top, open ? barHeight + 4 : max(0, (closedHeight - orbSize) / 2))
+                .padding(.top, open ? barHeight - 4 : max(0, (closedHeight - orbSize) / 2))
                 .opacity(open ? 1 : 0)
         }
         .background(alignment: .top) {

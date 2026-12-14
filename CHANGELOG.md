@@ -13,6 +13,7 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 ### Cambiado
 
 - El README principal cubre Mac, Windows y Linux, con descargas y versiones.
+- Nueva burbuja de Mónica en las tres plataformas: una gota de luz azul (tono Océano) con brillo de cristal, que cambia de forma con la voz. Sustituye al líquido rojo. Azul cuando habla Mónica, plata cuando hablas tú o piensa, gris sin conexión. El punto de estado y el botón «Sí, hazlo» de la isla y del modo clase pasan del rojo a ese azul.
 
 ## [0.1.0] - 2026-12-14
 

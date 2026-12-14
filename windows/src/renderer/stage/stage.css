@@ -21,8 +21,8 @@ body {
 }
 
 canvas.orb {
-  width: calc(var(--unit) * 2.6);
-  height: calc(var(--unit) * 2.6);
+  width: calc(var(--unit) * 3.2);
+  height: calc(var(--unit) * 3.2);
   cursor: pointer;
 }
 
@@ -66,8 +66,8 @@ canvas.orb {
   height: calc(var(--unit) * 0.12);
 }
 
-/* On stage the dot is red unless she is offline, as in the Mac app. */
+/* On stage the dot takes the accent unless she is offline, as in the Mac app. */
 .status .dot-thinking,
 .status .dot-listening {
-  background: var(--red);
+  background: var(--accent);
 }

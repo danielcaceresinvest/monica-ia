@@ -74,9 +74,10 @@ canvas.orb {
 }
 
 .is-open canvas.orb {
-  width: 60px;
-  height: 60px;
-  margin: 8px auto 0;
+  /* The drop glows past its outline: a larger canvas, pulled up and in so the layout still keeps 68px. */
+  width: 76px;
+  height: 76px;
+  margin: 0 auto -8px;
   opacity: 1;
   transition:
     width var(--morph),

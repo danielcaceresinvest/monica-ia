@@ -134,5 +134,8 @@ private func coversSpanish(_ font: CTFont) -> Bool {
 enum Palette {
     static let ink = NSColor(srgbRed: 0x15 / 255, green: 0x14 / 255, blue: 0x12 / 255, alpha: 1)
     static let paper = NSColor(srgbRed: 0xE5 / 255, green: 0xE1 / 255, blue: 0xD7 / 255, alpha: 1)
-    static let red = NSColor(srgbRed: 0xE2 / 255, green: 0x23 / 255, blue: 0x1A / 255, alpha: 1)
+    /// Ocean blue, the colour of the drop: status dot, the card that needs an answer, the "yes" button.
+    static let accent = NSColor(srgbRed: 0x4A / 255, green: 0x86 / 255, blue: 0xF5 / 255, alpha: 1)
+    /// Text on `accent`: paper on that blue would not be readable enough.
+    static let onAccent = NSColor(srgbRed: 0x06 / 255, green: 0x12 / 255, blue: 0x2B / 255, alpha: 1)
 }

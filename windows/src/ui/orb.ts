@@ -1,5 +1,5 @@
-// The liquid orb from the prototype. The macOS app runs it as a Metal shader; here it is back in
-// GLSL (WebGL 2), the language it was first written in.
+// The drop: a glossy blob of blue light whose outline flows. The macOS app runs it as a Metal shader;
+// here it is in GLSL (WebGL 2), the language the design lab wrote it in.
 import type { VoiceState } from '../core';
 
 /** What the orb shows. Written by the page whenever the main process sends new state or levels. */
@@ -20,41 +20,62 @@ export function orbModel(): OrbModel {
 
 type Vec3 = [number, number, number];
 
+/** Per state: a base value plus how much the voice level adds (the `…Gain` fields). */
 interface ModeLook {
-  fill: number;
-  amp: number;
-  fillGain: number;
-  ampGain: number;
-  swirl: number;
-  tilt: number;
-  fluid: Vec3;
-  deep: Vec3;
+  energy: number;
+  energyGain: number;
+  spin: number;
+  bright: number;
+  brightGain: number;
+  halo: number;
+  haloGain: number;
   time: number;
+  c1: Vec3;
+  c2: Vec3;
+  c3: Vec3;
 }
 
-const RED: Vec3 = [0.886, 0.137, 0.102];
-const RED_DEEP: Vec3 = [0.36, 0.05, 0.035];
-const PAPER: Vec3 = [0.898, 0.882, 0.843];
-const PAPER_DEEP: Vec3 = [0.43, 0.41, 0.37];
-const GREY: Vec3 = [0.42, 0.4, 0.37];
-const GREY_DEEP: Vec3 = [0.17, 0.165, 0.15];
+const rgb = (hex: number): Vec3 => [((hex >> 16) & 0xff) / 255, ((hex >> 8) & 0xff) / 255, (hex & 0xff) / 255];
+
+// Ocean when she speaks, silver when you do, grey when she is offline.
+const HER: [Vec3, Vec3, Vec3] = [rgb(0x2563eb), rgb(0x22b8db), rgb(0x6872f0)];
+const YOU: [Vec3, Vec3, Vec3] = [rgb(0xa9b4c4), rgb(0xdfe5ee), rgb(0x8d99ae)];
+const OFF: [Vec3, Vec3, Vec3] = [rgb(0x4f5560), rgb(0x626873), rgb(0x454a54)];
+const RING = rgb(0x4a86f5);
+
+function make(
+  energy: number,
+  energyGain: number,
+  spin: number,
+  bright: number,
+  brightGain: number,
+  halo: number,
+  haloGain: number,
+  time: number,
+  [c1, c2, c3]: [Vec3, Vec3, Vec3],
+): ModeLook {
+  return { energy, energyGain, spin, bright, brightGain, halo, haloGain, time, c1, c2, c3 };
+}
 
 function look(mode: VoiceState): ModeLook {
   switch (mode) {
     case 'idle':
-      return { fill: 0.44, amp: 0.03, fillGain: 0.15, ampGain: 0.05, swirl: 0, tilt: 0, fluid: RED, deep: RED_DEEP, time: 0.6 };
+      return make(0.15, 0.1, 0, 0.8, 0.1, 0.45, 0.2, 0.35, HER);
     case 'listening':
-      return { fill: 0.3, amp: 0.04, fillGain: 0.45, ampGain: 0.24, swirl: 0, tilt: 0, fluid: PAPER, deep: PAPER_DEEP, time: 1 };
+      return make(0.25, 0.8, 0, 0.85, 0.2, 0.4, 0.5, 0.8, YOU);
     case 'thinking':
-      return { fill: 0.46, amp: 0.05, fillGain: 0, ampGain: 0, swirl: 1, tilt: 0.28, fluid: PAPER, deep: PAPER_DEEP, time: 1 };
+      return make(0.4, 0, 1, 0.9, 0, 0.55, 0, 1, YOU);
     case 'speaking':
-      return { fill: 0.3, amp: 0.04, fillGain: 0.5, ampGain: 0.28, swirl: 0, tilt: 0, fluid: RED, deep: RED_DEEP, time: 1 };
+      return make(0.3, 0.9, 0, 0.92, 0.2, 0.6, 0.5, 1, HER);
     case 'followUp':
-      return { fill: 0.28, amp: 0.04, fillGain: 0.35, ampGain: 0.18, swirl: 0, tilt: 0, fluid: RED, deep: RED_DEEP, time: 0.8 };
+      return make(0.25, 0.6, 0, 0.9, 0.15, 0.5, 0.3, 0.7, HER);
     case 'offline':
-      return { fill: 0.2, amp: 0, fillGain: 0, ampGain: 0, swirl: 0, tilt: 0, fluid: GREY, deep: GREY_DEEP, time: 0.05 };
+      return make(0.05, 0, 0, 0.45, 0, 0, 0, 0.05, OFF);
   }
 }
+
+const NUMS = ['energy', 'energyGain', 'spin', 'bright', 'brightGain', 'halo', 'haloGain', 'time'] as const;
+const COLS = ['c1', 'c2', 'c3'] as const;
 
 const VERTEX = `#version 300 es
 const vec2 corners[4] = vec2[4](vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0), vec2(1.0, 1.0));
@@ -64,74 +85,91 @@ void main() { gl_Position = vec4(corners[gl_VertexID], 0.0, 1.0); }
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec4 a; // res.x, res.y, time, level
-uniform vec4 b; // fill, amp, swirl, tilt
-uniform vec4 c; // viscosity, turbulence, ring, posterize
-uniform vec3 fluid;
-uniform vec3 deep;
-uniform vec3 ink;
+uniform vec4 b; // energy, spin, brightness, halo
+uniform vec4 c; // ring, posterize, turbulence, unused
+uniform vec3 c1;
+uniform vec3 c2;
+uniform vec3 c3;
+uniform vec3 ringc;
 out vec4 color;
 
-float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise2(vec2 p) {
-  vec2 i = floor(p); vec2 f = fract(p);
-  float a0 = hash21(i), b0 = hash21(i + vec2(1.0, 0.0)), c0 = hash21(i + vec2(0.0, 1.0)), d0 = hash21(i + vec2(1.0, 1.0));
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(a0, b0, u.x) + (c0 - a0) * u.y * (1.0 - u.x) + (d0 - b0) * u.x * u.y;
-}
-float fbm(vec2 p) {
-  float v = 0.0, amp = 0.5;
-  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 5; i++) { v += amp * noise2(p); p = m * p; amp *= 0.5; }
-  return v;
-}
 mat2 rot(float an) { float co = cos(an), si = sin(an); return mat2(co, -si, si, co); }
+
+// Three soft lights drifting on slow orbits: a mesh gradient with no hard lines.
+vec3 field(vec2 p, float t, float en, float warp) {
+  p += warp * vec2(sin(p.y * 2.3 + t * 0.8), cos(p.x * 2.1 - t * 0.7));
+  float m = 0.42 + 0.18 * en;
+  vec2 o1 = m * vec2(cos(t * 0.53), sin(t * 0.71));
+  vec2 o2 = m * vec2(cos(t * 0.61 + 2.1), sin(t * 0.47 + 1.3));
+  vec2 o3 = m * vec2(cos(t * 0.37 + 4.2), sin(t * 0.59 + 3.7));
+  float s = 0.2 + 0.1 * en;
+  float g1 = exp(-dot(p - o1, p - o1) / s);
+  float g2 = exp(-dot(p - o2, p - o2) / (s * 0.85));
+  float g3 = exp(-dot(p - o3, p - o3) / (s * 0.7));
+  float sum = g1 + g2 + g3;
+  vec3 hue = (c1 * g1 + c2 * g2 + c3 * g3) / (sum + 1e-3);
+  return hue * min(pow(sum, 1.4), 1.1);
+}
+
+float smin(float x, float y, float k) { float h = clamp(0.5 + 0.5 * (y - x) / k, 0.0, 1.0); return mix(y, x, h) - k * h * (1.0 - h); }
+
+// Four blobs melting into each other; the voice pulls them apart.
+float drop(vec2 p, float t, float en, float spread) {
+  float sp = spread + 0.16 * en;
+  vec2 p1 = sp * vec2(cos(t * 0.9), sin(t * 1.1));
+  vec2 p2 = sp * vec2(cos(t * 0.7 + 2.0), sin(t * 1.3 + 1.0));
+  vec2 p3 = sp * vec2(cos(t * 1.2 + 4.0), sin(t * 0.8 + 3.0));
+  vec2 p4 = sp * 1.3 * vec2(cos(t * 1.5 + 1.0), sin(t * 1.7 + 5.0));
+  float d = length(p - p1) - 0.44;
+  d = smin(d, length(p - p2) - 0.4, 0.3);
+  d = smin(d, length(p - p3) - 0.38, 0.3);
+  d = smin(d, length(p - p4) - 0.3, 0.3);
+  return d;
+}
 
 void main() {
   vec2 res = a.xy; float t = a.z; float level = a.w;
-  float fill = b.x, amp = b.y, swirl = b.z, tilt = b.w;
-  float visc = c.x, turb = c.y, ring = c.z, post = c.w;
+  float en = b.x, spin = b.y, bright = b.z, halo = b.w;
+  float ring = c.x, post = c.y, turb = c.z;
 
   float m = min(res.x, res.y);
   vec2 uv = (gl_FragCoord.xy - 0.5 * res) / (0.5 * m);
   float px = 2.0 / m;
-  float R = 0.94;
-  float r = length(uv);
-  float mask = 1.0 - smoothstep(R - px, R + px, r);
-  if (mask <= 0.0) { color = vec4(0.0); return; }
+  float warp = mix(0.06, 0.26, turb);
+  float spread = mix(0.04, 0.13, turb);
+  float fade = 1.0 - smoothstep(0.8, 1.0, length(uv));
+  vec2 sp = rot(t * 0.1 + spin * t * 0.8) * uv;
+  vec3 lite = mix(c3, vec3(1.0), 0.6);
+  float lw = max(0.012, 1.2 * px);
+  float a01 = fract(atan(uv.x, uv.y) / 6.28318);
 
-  vec2 p = rot(swirl * ((1.25 - r) * 2.4 + t * 0.7)) * uv;
-  float x = p.x;
-  float wave = 0.55 * sin(x * 3.1 + t * 2.0) + 0.30 * sin(x * 6.7 - t * 3.1) + 0.8 * (fbm(vec2(x * 1.8 + t * 0.35, t * 0.5)) - 0.5);
-  float surf = mix(-0.8, 0.6, fill) + amp * wave + tilt * sin(t * 1.3) * x;
-  float d = surf - p.y;
-  float inside = smoothstep(-px * 1.5, px * 1.5, d);
+  float d = drop(uv, t, en, spread);
+  float inside = 1.0 - smoothstep(-px, px, d);
+  // The outline's normal, and a dome height that grows from the edge inwards: light it like glass.
+  vec2 h = vec2(0.004, 0.0);
+  vec2 gr = vec2(drop(uv + h.xy, t, en, spread) - drop(uv - h.xy, t, en, spread),
+                 drop(uv + h.yx, t, en, spread) - drop(uv - h.yx, t, en, spread));
+  gr /= max(length(gr), 1e-5);
+  float depth = clamp(-d / 0.3, 0.0, 1.0);
+  float hgt = sqrt(1.0 - (1.0 - depth) * (1.0 - depth));
+  vec3 n = normalize(vec3(gr * (1.0 - hgt), hgt + 0.05));
+  vec3 H = normalize(normalize(vec3(-0.45, 0.6, 0.75)) + vec3(0.0, 0.0, 1.0));
+  float nh = max(dot(n, H), 0.0);
+  float spec = pow(nh, 60.0) * 0.75 + pow(nh, 10.0) * 0.1;
+  float fres = pow(1.0 - n.z, 2.2);
+  vec3 f = field(sp * 1.25 + n.xy * 0.3, t, en, warp);
+  vec3 body = c1 * 0.06 + f * (0.55 + 0.35 * hgt) * (0.8 + 0.4 * level);
+  body += lite * fres * 0.5 + vec3(1.0) * spec;
+  body += c2 * 0.2 * smoothstep(0.0, 0.6, -n.y) * (1.0 - hgt);
+  if (ring > 0.0 && a01 < ring) { body += ringc * exp(-abs(d + 0.035) / lw) * 0.9; }
+  vec3 glow = (field(uv, t, en, warp) * 0.7 + c1 * 0.3) * exp(-max(d, 0.0) * 6.0) * halo * 0.55 * fade;
 
-  float sp = mix(0.45, 0.06, visc);
-  float k = 2.0 + 4.0 * turb;
-  vec2 q = p * 1.7;
-  vec2 w1 = vec2(fbm(q + vec2(0.0, t * sp)), fbm(q + vec2(5.2, 1.3) - vec2(t * sp * 0.8, 0.0)));
-  vec2 w2 = vec2(fbm(q + k * w1 + vec2(1.7, 9.2) + t * sp * 1.3), fbm(q + k * w1 + vec2(8.3, 2.8) - t * sp));
-  float f = fbm(q + k * (0.7 + level * 0.9) * w2);
-  vec3 liquid = mix(deep, fluid, smoothstep(0.28, 0.82, f));
-  float men = 1.0 - smoothstep(0.0, 0.035 + amp * 0.25, d);
-  liquid = mix(liquid, min(fluid * 1.12 + 0.07, vec3(1.0)), men * 0.6);
-  liquid *= 0.78 + 0.26 * smoothstep(-1.0, surf, p.y);
-
-  vec3 air = mix(ink, fluid, 0.06 * fbm(q * 0.8 + t * 0.05));
-  float spray = step(0.985 - level * 0.05, noise2(p * 22.0 + vec2(0.0, -t * 1.5))) * smoothstep(0.25, 0.0, -d) * level;
-  air = mix(air, fluid, spray * 0.7);
-
-  vec3 col = mix(air, liquid, inside);
-  col *= 1.0 - 0.3 * pow(r / R, 4.0);
-  float rim = smoothstep(R - px * 3.0, R - px, r);
-  col = mix(col, vec3(0.9, 0.88, 0.84), rim * 0.22);
-  if (ring > 0.0) {
-    float a01 = fract(atan(uv.x, uv.y) / 6.28318);
-    float band = smoothstep(R - px * 7.0, R - px * 5.0, r) * (1.0 - smoothstep(R - px * 2.0, R - px * 0.5, r));
-    if (a01 < ring) { col = mix(col, vec3(0.886, 0.137, 0.102), band); }
-  }
-  if (post > 0.5) { col = floor(col * 5.0 + 0.5) / 5.0; }
-  color = vec4(col * mask, mask);
+  vec3 col = body * inside + glow * (1.0 - inside);
+  float alpha = inside + max(glow.r, max(glow.g, glow.b)) * (1.0 - inside);
+  col = clamp(col * bright, 0.0, 1.0);
+  alpha = clamp(max(alpha * min(bright, 1.0), max(col.r, max(col.g, col.b))), 0.0, 1.0);
+  if (post > 0.5) { col = min(floor(col * 5.0 + 0.5) / 5.0, vec3(alpha)); }
+  color = vec4(col, alpha);
 }
 `;
 
@@ -151,7 +189,7 @@ export class OrbRenderer {
   private clock = 0;
   private last = performance.now();
   private lastDraw = 0;
-  private cur: ModeLook = { ...look('offline') };
+  private cur: ModeLook = look('offline');
   private frame = 0;
   running = true;
 
@@ -169,8 +207,8 @@ export class OrbRenderer {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'link error');
     gl.useProgram(program);
     gl.bindVertexArray(gl.createVertexArray());
-    for (const name of ['a', 'b', 'c', 'fluid', 'deep', 'ink']) this.uniforms[name] = gl.getUniformLocation(program, name);
-    gl.uniform3f(this.uniforms.ink, 0.082, 0.078, 0.071);
+    for (const name of ['a', 'b', 'c', 'c1', 'c2', 'c3', 'ringc']) this.uniforms[name] = gl.getUniformLocation(program, name);
+    gl.uniform3f(this.uniforms.ringc, ...RING);
     this.frame = requestAnimationFrame(this.draw);
   }
 
@@ -215,14 +253,12 @@ export class OrbRenderer {
     const k = m.cut ? 1 : 0.06;
     const lv = this.level;
     const c = this.cur;
-    c.fill += (goal.fill + goal.fillGain * lv - c.fill) * Math.min(1, k * 1.6);
-    c.amp += (goal.amp + goal.ampGain * lv - c.amp) * (m.cut ? 1 : 0.2);
-    c.swirl += (goal.swirl - c.swirl) * k;
-    c.tilt += (goal.tilt - c.tilt) * k;
-    c.time += (goal.time - c.time) * k;
-    c.fluid = c.fluid.map((v, i) => v + (goal.fluid[i] - v) * k) as Vec3;
-    c.deep = c.deep.map((v, i) => v + (goal.deep[i] - v) * k) as Vec3;
-    this.clock += dt * c.time * (1 + lv * 0.8);
+    for (const n of NUMS) c[n] += (goal[n] - c[n]) * k;
+    for (const n of COLS) c[n] = c[n].map((v, i) => v + (goal[n][i] - v) * k) as Vec3;
+    // Viscosity slows the whole drop down; 0.45, the default, runs it at about its designed pace.
+    const pace = 1.35 - 0.75 * m.viscosity;
+    this.clock += dt * c.time * (1 + lv * 0.8) * pace;
+    const pulse = m.mode === 'thinking' ? 0.88 + 0.12 * Math.sin(time / 333) : 1;
 
     const dpr = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr));
@@ -237,10 +273,9 @@ export class OrbRenderer {
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(u.a, w, h, this.clock % 10_000, lv);
-    gl.uniform4f(u.b, c.fill, c.amp, c.swirl, c.tilt);
-    gl.uniform4f(u.c, m.viscosity, m.turbulence, m.mode === 'followUp' ? m.ring : 0, m.cut ? 1 : 0);
-    gl.uniform3f(u.fluid, ...c.fluid);
-    gl.uniform3f(u.deep, ...c.deep);
+    gl.uniform4f(u.b, Math.min(1, c.energy + c.energyGain * lv), c.spin, (c.bright + c.brightGain * lv) * pulse, Math.min(1, c.halo + c.haloGain * lv));
+    gl.uniform4f(u.c, m.mode === 'followUp' ? m.ring : 0, m.cut ? 1 : 0, m.turbulence, 0);
+    for (const n of COLS) gl.uniform3f(u[n], ...c[n]);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 }
