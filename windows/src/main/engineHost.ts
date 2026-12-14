@@ -51,6 +51,11 @@ export class EngineHost {
     if (this.voice) this.post({ type: 'voice', voice: this.voice });
   }
 
+  /** False while restarting and after giving up, so nothing waits for audio that will never come. */
+  isRunning(): boolean {
+    return this.child !== null;
+  }
+
   shutdown(): void {
     this.stopped = true;
     this.child?.kill();

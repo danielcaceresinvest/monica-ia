@@ -38,15 +38,21 @@ function loadSherpa(): boolean {
   }
 }
 
+/** Voices can load in parallel; only the last one asked for is kept. */
+let voiceLoad = 0;
+
 async function setVoice(command: Extract<EngineCommand, { type: 'voice' }>): Promise<void> {
   if (!loadSherpa()) return;
+  const load = ++voiceLoad;
   try {
     const started = Date.now();
     const tts: OfflineTtsLike = await sherpa.OfflineTts.createAsync(piperConfig(command.voice));
+    if (load !== voiceLoad) return;
     synthesizer.setVoice(tts, command.voice.speaker, command.voice.speed);
     log(`voice ready in ${Date.now() - started} ms: ${command.voice.model} speaker ${command.voice.speaker}/${tts.numSpeakers} at ${tts.sampleRate} Hz`);
     send({ type: 'ready', what: 'tts' });
   } catch (error) {
+    if (load !== voiceLoad) return;
     synthesizer.setVoice(null, 0, 1);
     send({ type: 'error', what: 'tts', message: String(error) });
   }

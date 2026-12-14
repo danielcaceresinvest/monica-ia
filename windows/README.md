@@ -15,7 +15,7 @@ Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica 
 
   Comprueba que `openclaw acp` funciona en la terminal.
 - Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
-- Unos 200 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`.
+- Unos 400 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
 
 ## Uso
 
@@ -65,7 +65,7 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 ## Cómo funciona
 
 - `src/core`: la lógica sin interfaz, portada de `Sources/VOLMVoiceCore`. Incluye la conversación, la palabra de activación, las intenciones, el filtro de eco, el troceo en frases, las tarjetas y el protocolo ACP.
-- `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos.
+- `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos. Los modelos se descomprimen en JavaScript, en un hilo aparte, porque el `tar.exe` de Windows 10 no trae bzip2.
 - `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Piper.
 - `src/renderer/audio`: una ventana oculta que captura el micrófono y reproduce la voz con el mismo audio de Chromium. Así el cancelador de eco sabe qué quitar.
 - `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. El orbe es el shader del prototipo en GLSL (WebGL 2).
