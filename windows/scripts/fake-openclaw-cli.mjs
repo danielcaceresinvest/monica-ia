@@ -3,7 +3,9 @@
 //
 // State lives in the JSON file named by FAKE_OPENCLAW_STATE (a fresh, unconfigured OpenClaw when the
 // file does not exist yet). Without that variable it acts as a configured OpenClaw on a fake model.
-// FAKE_OLLAMA=1 pretends a local Ollama server with one model is running.
+// FAKE_OLLAMA=1 pretends a local Ollama server with one model is running. FAKE_LOGIN=hang makes
+// `models auth login` wait for a browser that never answers. The Claude Code login is the
+// `claudeLoggedIn` field, which fake-claude.mjs sets.
 import fs from 'node:fs';
 
 const file = process.env.FAKE_OPENCLAW_STATE;
@@ -62,12 +64,24 @@ if (first === '--version') {
       state.providers = [...new Set([...state.providers, 'ollama'])];
       out({ ok: true, authChoice: 'ollama' });
     }
+  } else if (value('--auth-choice') === 'anthropic-cli') {
+    if (!state.claudeLoggedIn) {
+      process.stderr.write('[openclaw] Reason: Auth choice "anthropic-cli" requires a signed-in Claude CLI.\n');
+      code = 1;
+    } else {
+      state.configured = true;
+      state.model = 'anthropic/claude-opus-5-5';
+      state.providers = [...new Set([...state.providers, 'claude-cli'])];
+      out({ ok: true, authChoice: 'anthropic-cli', installDaemon: has('--install-daemon') });
+    }
   } else {
     state.configured = true;
     out({ ok: true, mode: 'local', authChoice: value('--auth-choice'), installDaemon: has('--install-daemon') });
   }
 } else if (first === 'models' && second === 'status') {
-  const usable = state.model && (state.providers.includes(state.model.split('/')[0]) || state.model.startsWith('fake/'));
+  const provider = state.model?.split('/')[0];
+  const usable =
+    state.model && (state.providers.includes(provider) || state.model.startsWith('fake/') || (provider === 'anthropic' && state.providers.includes('claude-cli')));
   if (has('--check')) code = usable ? 0 : 1;
   else out({ configPath: '/fake/openclaw.json', resolvedDefault: state.model, auth: { providers: state.providers.map((provider) => ({ provider })) } });
 } else if (first === 'models' && second === 'list') {
@@ -77,6 +91,18 @@ if (first === '--version') {
 } else if (first === 'models' && second === 'set') {
   state.model = third;
   process.stdout.write(`Default model: ${third}\n`);
+} else if (first === 'models' && second === 'auth' && third === 'login') {
+  if (!process.stdin.isTTY) {
+    process.stderr.write('models auth login requires an interactive TTY.\n');
+    code = 1;
+  } else {
+    process.stdout.write('\x1b[2m│\x1b[0m\n\x1b[32m◇\x1b[0m  Browser will open for OpenAI authentication.\r\n');
+    process.stdout.write('Open: https://auth.openai.com/oauth/authorize?client=fake\r\n');
+    if (process.env.FAKE_LOGIN === 'hang') await new Promise(() => setInterval(() => {}, 1000));
+    state.providers = [...new Set([...state.providers, value('--provider')])];
+    if (has('--set-default')) state.model = 'openai/gpt-6-astra';
+    process.stdout.write('\x1b[32m◆\x1b[0m  OpenAI sign-in complete\r\n');
+  }
 } else if (first === 'models' && second === 'auth' && third === 'paste-api-key') {
   const key = await readStdin();
   if (!key) {

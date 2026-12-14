@@ -6,6 +6,8 @@ import type { ApplyRequest, ApplyResult, CerebroStatus } from '../shared/cerebro
 import {
   type Brain,
   brainForModel,
+  claudeArgs,
+  credentialOf,
   findBrain,
   gatewayState,
   modelIds,
@@ -14,8 +16,14 @@ import {
   parseJsonTail,
   pickModel,
 } from './brains';
-import { type CliResult, OpenClawCli, type Runner, spawnRunner } from './openclawCli';
+import path from 'node:path';
+import { claudeInstaller, claudeSignedIn, locateClaude } from './claudeCode';
+import { type CliResult, OpenClawCli, type Runner, invocation, spawnRunner } from './openclawCli';
+import { SignInError, openRouterSignIn, terminalLines, terminalRun, urlIn } from './signIn';
 import { type OpenClawLaunch, cmdQuote } from './openclawLocate';
+import { shellLine } from './shell';
+
+export { shellLine };
 
 const INSTALL_SH = 'https://openclaw.ai/install-cli.sh';
 const INSTALL_PS1 = 'https://openclaw.ai/install.ps1';
@@ -32,10 +40,6 @@ export function installerCommand(platform: NodeJS.Platform): { command: string; 
   return { command: '/bin/bash', args: ['-c', `curl -fsSL --proto '=https' --tlsv1.2 ${INSTALL_SH} | bash`] };
 }
 
-/** One line of a POSIX shell command. */
-export function shellLine(parts: string[]): string {
-  return parts.map((p) => (/^[\w@%+=:,./-]+$/.test(p) ? p : `'${p.replace(/'/g, `'\\''`)}'`)).join(' ');
-}
 
 /** How to show an interactive `openclaw …` command in a terminal window on each system. */
 export function terminalCommands(platform: NodeJS.Platform, line: string): { command: string; args: string[]; verbatim?: boolean }[] {
@@ -64,6 +68,20 @@ export interface CerebroOptions {
   runner?: Runner;
   /** Opens a program without waiting for it; resolves false when it could not start. */
   detach?: (command: string, args: string[], verbatim: boolean) => Promise<boolean>;
+  /** Opens a web page in the user's browser (the OpenRouter sign-in). */
+  openUrl?: (url: string) => Promise<void> | void;
+  /** For OpenRouter's key exchange; tests replace it. */
+  fetch?: typeof fetch;
+  /** Finds Claude Code. */
+  locateClaude?: () => Promise<OpenClawLaunch | null>;
+  /** Anthropic's installer for Claude Code; tests replace it. */
+  claudeInstaller?: { command: string; args: string[] };
+}
+
+/** Lines of progress and, for sign-ins, the page to open again if the browser did not open. */
+export interface CerebroEvents {
+  line: (line: string) => void;
+  url?: (url: string) => void;
 }
 
 const detachSpawn = (command: string, args: string[], verbatim: boolean) =>
@@ -87,6 +105,8 @@ export class Cerebro {
   private readonly detach: NonNullable<CerebroOptions['detach']>;
   /** Only one setup command at a time: OpenClaw locks its own state. */
   private busy = false;
+  /** Stops the setup in progress (a sign-in waiting for the browser, mostly). */
+  private abort: AbortController | null = null;
 
   constructor(private readonly options: CerebroOptions) {
     this.runner = options.runner ?? spawnRunner;
@@ -119,7 +139,7 @@ export class Cerebro {
       configured: state.configured,
       running: state.running,
       model,
-      brain: brainForModel(model)?.id ?? null,
+      brain: brainForModel(model, providers)?.id ?? null,
       ready,
       providers,
     };
@@ -153,50 +173,107 @@ export class Cerebro {
     return brain.freeOnly ? ids.filter((m) => m.endsWith(':free')) : ids;
   }
 
+  /** Stops the setup in progress, if any. */
+  cancel(): void {
+    this.abort?.abort();
+  }
+
   /** Connects a brain and makes it OpenClaw's default model. */
-  async apply(request: ApplyRequest, onLine: (line: string) => void): Promise<ApplyResult> {
+  async apply(request: ApplyRequest, events: CerebroEvents | ((line: string) => void)): Promise<ApplyResult> {
+    const on: CerebroEvents = typeof events === 'function' ? { line: events } : events;
+    const onLine = on.line;
     const brain = findBrain(request.brain);
     if (!brain) return { ok: false, message: 'Ese cerebro no existe.' };
     if (this.busy) return { ok: false, message: 'Espera a que termine lo anterior.' };
     this.busy = true;
+    const abort = new AbortController();
+    this.abort = abort;
+    const signal = abort.signal;
     try {
       const before = await this.status();
       if (!before.found) return { ok: false, message: 'Primero hay que instalar OpenClaw.' };
-      const step = async (label: string, args: string[], input?: string, timeoutMs = 180_000) => {
+      const hasCredentials = before.providers.includes(credentialOf(brain));
+      const step = async (label: string, args: string[], input?: string, timeoutMs = 180_000, env?: Record<string, string>) => {
         onLine(label);
         this.options.log(`cerebro: openclaw ${redact(args).join(' ')}`);
-        const result = await this.cli.run(args, { input, onLine: (line) => readable(line) && onLine(line), timeoutMs });
+        const result = await this.cli.run(args, { input, env, signal, onLine: (line) => readable(line) && onLine(line), timeoutMs });
         return result ?? { code: -1, stdout: '', stderr: 'openclaw not found' };
       };
+      const stopped = () => (signal.aborted ? { ok: false, message: 'Cancelado.' } : null);
 
       if (brain.access === 'local') {
         const result = await step('Conectando con Ollama…', ollamaArgs(request.model ?? null, !before.configured), undefined, 15 * 60_000);
-        if (result.code !== 0) return { ok: false, message: failure('No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?', result) };
+        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?', result) };
+        return this.done(onLine);
+      }
+
+      if (!before.configured && !request.acceptRisk) {
+        return { ok: false, message: 'Para la primera configuración tienes que aceptar el aviso de seguridad.' };
+      }
+
+      if (brain.id === 'claude-plan') {
+        // Claude Code signs in first; then OpenClaw's onboarding takes the Claude plan, and does its own
+        // first setup too when there is none.
+        const claude = await this.claudeReady(on, signal);
+        if (!claude.ok) return stopped() ?? claude;
+        const env = claude.dir ? { PATH: `${claude.dir}${path.delimiter}${process.env.PATH ?? ''}` } : undefined;
+        const result = await step('Conectando Claude con OpenClaw…', claudeArgs(!before.configured), undefined, 10 * 60_000, env);
+        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo conectar Claude', result) };
+        if (request.model) {
+          const set = await step(`Eligiendo ${request.model}…`, ['models', 'set', request.model]);
+          if (set.code !== 0) return { ok: false, message: failure(`No se pudo elegir ${request.model}`, set) };
+        }
         return this.done(onLine);
       }
 
       if (!before.configured) {
-        if (!request.acceptRisk) return { ok: false, message: 'Para la primera configuración tienes que aceptar el aviso de seguridad.' };
         const result = await step('Preparando OpenClaw por primera vez…', onboardArgs({ installDaemon: true }), undefined, 10 * 60_000);
-        if (result.code !== 0) return { ok: false, message: failure('No se pudo preparar OpenClaw', result) };
+        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo preparar OpenClaw', result) };
       }
 
-      if (brain.access === 'key') {
+      if (brain.id === 'openrouter-free' && (!hasCredentials || request.signInAgain)) {
+        onLine('Abriendo OpenRouter en el navegador…');
+        let key: string;
+        try {
+          key = await openRouterSignIn({
+            openUrl: async (url) => {
+              on.url?.(url);
+              await (this.options.openUrl ?? (() => {}))(url);
+            },
+            fetch: this.options.fetch,
+            signal,
+          });
+        } catch (error) {
+          return { ok: false, message: error instanceof SignInError ? error.message : `No se pudo entrar en OpenRouter: ${String(error)}` };
+        }
+        onLine('Sesión iniciada en OpenRouter.');
+        const saved = await step('Guardando el acceso en OpenClaw…', ['models', 'auth', 'paste-api-key', '--provider', 'openrouter'], `${key}\n`);
+        if (saved.code !== 0) return { ok: false, message: failure('No se pudo guardar el acceso', saved) };
+      } else if (brain.id === 'chatgpt-plan' && (!hasCredentials || request.signInAgain)) {
+        onLine('Abriendo ChatGPT en el navegador…');
+        const launch = await this.cli.launch();
+        const result = launch ? await this.inTerminal(launch, brain.login ?? [], on, signal) : null;
+        if (!result || result.code !== 0) {
+          return stopped() ?? { ok: false, message: result ? failure('No se pudo iniciar sesión en ChatGPT', result) : 'Primero hay que instalar OpenClaw.' };
+        }
+        // --set-default already picked OpenAI's recommended model, unless the user chose one.
+        if (!request.model) return this.done(onLine);
+      } else if (brain.access === 'key') {
         const key = request.key?.trim() ?? '';
         if (key) {
           const saved = await step('Guardando la clave…', ['models', 'auth', 'paste-api-key', '--provider', brain.provider], `${key}\n`);
           if (saved.code !== 0) return { ok: false, message: failure('No se pudo guardar la clave', saved) };
-        } else if (!before.providers.includes(brain.provider)) {
+        } else if (!hasCredentials) {
           return { ok: false, message: 'Pega la clave del proveedor.' };
         }
-      } else if (!before.providers.includes(brain.provider)) {
+      } else if (!hasCredentials) {
         return { ok: false, message: 'Todavía no hay sesión iniciada. Pulsa «Iniciar sesión» y sigue los pasos de la terminal.' };
       }
 
       if (brain.freeOnly && !request.model) {
         // OpenClaw tries the free models with real calls and keeps the best one that can use tools.
         const scan = await step('Probando los modelos gratis…', ['models', 'scan', '--json', '--no-input', '--yes', '--set-default'], undefined, 10 * 60_000);
-        if (scan.code !== 0) return { ok: false, message: failure('Ningún modelo gratis respondió bien', scan) };
+        if (scan.code !== 0) return stopped() ?? { ok: false, message: failure('Ningún modelo gratis respondió bien', scan) };
         return this.done(onLine);
       }
 
@@ -207,7 +284,61 @@ export class Cerebro {
       return this.done(onLine);
     } finally {
       this.busy = false;
+      if (this.abort === abort) this.abort = null;
     }
+  }
+
+  /** Claude Code installed and signed in, installing it and opening the sign-in when needed. */
+  private async claudeReady(on: CerebroEvents, signal: AbortSignal): Promise<{ ok: boolean; message: string; dir?: string }> {
+    const find = this.options.locateClaude ?? (() => locateClaude(this.platform));
+    let claude = await find();
+    if (!claude) {
+      on.line('Instalando Claude Code, el programa oficial de Anthropic…');
+      const { command, args } = this.options.claudeInstaller ?? claudeInstaller(this.platform);
+      this.options.log(`claude install: ${command} ${args.join(' ')}`);
+      const result = await this.runner(command, args, false, { onLine: on.line, signal, timeoutMs: 15 * 60_000 });
+      this.options.log(`claude install exited ${result.code}`);
+      if (result.code !== 0) return { ok: false, message: failure('No se pudo instalar Claude Code', result) };
+      claude = await find();
+      if (!claude) return { ok: false, message: 'Claude Code se instaló, pero Mónica no lo encuentra. Reinicia Mónica y vuelve a intentarlo.' };
+    }
+    const dir = path.isAbsolute(claude.command) ? path.dirname(claude.command) : undefined;
+    const signedIn = async () => {
+      const call = invocation(claude, ['auth', 'status', '--json']);
+      return claudeSignedIn((await this.runner(call.command, call.args, call.verbatim, { timeoutMs: 30_000, signal })).stdout);
+    };
+    if (await signedIn()) return { ok: true, message: '', dir };
+    on.line('Abriendo Claude en el navegador…');
+    const login = await this.inTerminal(claude, ['auth', 'login', '--claudeai'], on, signal);
+    if (login.code !== 0 || !(await signedIn())) {
+      return { ok: false, message: failure('No se pudo iniciar sesión en Claude', login) };
+    }
+    on.line('Sesión iniciada en Claude.');
+    return { ok: true, message: '', dir };
+  }
+
+  /** Runs a sign-in that wants a terminal: hidden on macOS and Linux, a console window on Windows. */
+  private async inTerminal(launch: OpenClawLaunch, args: string[], on: CerebroEvents, signal: AbortSignal): Promise<CliResult> {
+    const run = terminalRun(this.platform, [launch.command, ...launch.prefix, ...args]);
+    if (run.visible) on.line('Sigue los pasos en la ventana que se ha abierto y en el navegador.');
+    this.options.log(`cerebro: sign-in ${launch.label} ${args.join(' ')}`);
+    let last = '';
+    const result = await this.runner(run.command, run.args, run.verbatim, {
+      holdStdin: !run.visible,
+      signal,
+      timeoutMs: 10 * 60_000,
+      onLine: (raw) => {
+        for (const line of terminalLines(raw)) {
+          const url = urlIn(line);
+          if (url) on.url?.(url);
+          if (line !== last && readable(line)) on.line(line);
+          last = line;
+        }
+      },
+    });
+    this.options.log(`cerebro: sign-in exited ${result.code}`);
+    // The terminal's output carries colours and box drawing; failure() reads the clean lines.
+    return { ...result, stdout: terminalLines(result.stdout).join('\n'), stderr: terminalLines(result.stderr).join('\n') };
   }
 
   /** Opens a terminal with OpenClaw's own sign-in (for subscriptions) or its full setup assistant. */

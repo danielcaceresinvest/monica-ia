@@ -1,4 +1,5 @@
-// Picks the model Mónica thinks with, and installs OpenClaw when it is missing.
+// Picks the model Mónica thinks with, and installs OpenClaw when it is missing. The main screen only
+// has sign-in buttons; keys, Ollama and other providers wait under «Avanzado».
 import './cerebro.css';
 import type { Brain } from '../../main/brains';
 import type { ApplyResult, CerebroBridge, CerebroStatus } from '../../shared/cerebroBridge';
@@ -8,6 +9,8 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 const statusBox = $('status');
 const installBox = $('install');
+const signInBox = $('signin');
+const advanced = $<HTMLDetailsElement>('advanced');
 const chooseBox = $('choose');
 const detail = $('detail');
 const message = $('message');
@@ -21,6 +24,7 @@ let brains: Brain[] = [];
 let status: CerebroStatus | null = null;
 let selected: Brain | null = null;
 let working = false;
+let signInUrl: string | null = null;
 
 function text(tag: string, content: string, className?: string): HTMLElement {
   const el = document.createElement(tag);
@@ -57,8 +61,50 @@ function renderStatus(): void {
   }
   installBox.hidden = status.found;
   $('wizard').hidden = !status.found;
-  chooseBox.hidden = !status.found;
-  detail.hidden = !status.found || !selected;
+  signInBox.hidden = !status.found;
+  advanced.hidden = !status.found;
+  $('part-risk').hidden = status.configured;
+  detail.hidden = !selected;
+}
+
+function renderCards(): void {
+  $('cards').replaceChildren(
+    ...brains
+      .filter((b) => b.featured)
+      .map((brain) => {
+        const current = status?.brain === brain.id;
+        const card = document.createElement('div');
+        card.className = current ? 'card current' : 'card';
+        const title = text('h3', brain.label.replace(/,.*$/, ''));
+        if (current) title.append(text('span', 'en uso', 'badge ok'));
+        const button = text('button', current ? 'Conectado' : (brain.button ?? 'Entrar'), 'primary') as HTMLButtonElement;
+        button.type = 'button';
+        button.disabled = current && Boolean(status?.ready);
+        button.addEventListener('click', () => signIn(brain, false));
+        card.append(title, text('span', brain.cost, 'cost'), text('p', brain.summary), button);
+        if (current) {
+          const again = text('button', 'Entrar con otra cuenta', 'link again') as HTMLButtonElement;
+          again.type = 'button';
+          again.addEventListener('click', () => signIn(brain, true));
+          card.append(again);
+        }
+        return card;
+      }),
+  );
+}
+
+function signIn(brain: Brain, again: boolean): void {
+  if (!status?.configured && !risk.checked) {
+    say('Para la primera configuración tienes que aceptar el aviso.', 'error');
+    return;
+  }
+  say(`Conectando ${brain.label}… Sigue los pasos en el navegador.`);
+  $('waiting').hidden = false;
+  $('open-url').hidden = true;
+  signInUrl = null;
+  void run(() => volm.apply({ brain: brain.id, acceptRisk: risk.checked || Boolean(status?.configured), signInAgain: again })).finally(
+    () => ($('waiting').hidden = true),
+  );
 }
 
 function renderBrains(): void {
@@ -66,7 +112,7 @@ function renderBrains(): void {
     const box = chooseBox.querySelector<HTMLElement>(`[data-group="${group}"]`)!;
     box.replaceChildren(
       ...brains
-        .filter((b) => b.group === group)
+        .filter((b) => b.group === group && !b.featured)
         .map((brain) => {
           const label = document.createElement('label');
           label.className = 'brain';
@@ -100,7 +146,6 @@ async function select(brain: Brain, clear = true): Promise<void> {
   $('part-login').hidden = brain.access !== 'login';
   $('key-saved').hidden = !hasCredentials;
   $('get-key').hidden = !brain.keyUrl;
-  $('part-risk').hidden = Boolean(status?.configured);
   if (clear) {
     keyInput.value = '';
     say('');
@@ -123,7 +168,8 @@ async function fillModels(brain: Brain, known: boolean): Promise<void> {
 
 function busy(on: boolean): void {
   working = on;
-  for (const button of document.querySelectorAll('button')) button.disabled = on;
+  // Cancel and «open the page again» stay usable while a sign-in waits for the browser.
+  for (const button of document.querySelectorAll('button')) if (!button.closest('#waiting')) button.disabled = on;
   for (const input of document.querySelectorAll('input, select')) (input as HTMLInputElement).disabled = on;
 }
 
@@ -141,6 +187,7 @@ async function run(task: () => Promise<ApplyResult>): Promise<void> {
   } finally {
     busy(false);
     renderStatus();
+    renderCards();
     renderBrains();
     if (selected) await select(selected, false);
   }
@@ -151,6 +198,14 @@ volm.onLine((line) => {
   log.textContent += `${line}\n`;
   log.scrollTop = log.scrollHeight;
 });
+
+volm.onUrl((url) => {
+  signInUrl = url;
+  $('open-url').hidden = false;
+});
+
+$('open-url').addEventListener('click', () => signInUrl && volm.openUrl(signInUrl));
+$('cancel').addEventListener('click', () => volm.cancel());
 
 $('install-button').addEventListener('click', () => {
   say('Instalando OpenClaw…');
@@ -181,8 +236,11 @@ $('refresh').addEventListener('click', () => void run(async () => ({ ok: true, m
 void volm.load().then((data) => {
   brains = data.brains;
   status = data.status;
-  selected = brains.find((b) => b.id === status?.brain) ?? null;
+  // Avanzado opens on its own only when the brain in use lives there.
+  selected = brains.find((b) => b.id === status?.brain && !b.featured) ?? null;
+  advanced.open = Boolean(selected);
   renderStatus();
+  renderCards();
   renderBrains();
   if (selected) void select(selected);
 });

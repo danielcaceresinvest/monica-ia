@@ -8,8 +8,10 @@ const bridge: CerebroBridge = {
   models: (brain) => ipcRenderer.invoke(C.models, brain),
   apply: (request) => ipcRenderer.invoke(C.apply, request),
   terminal: (what) => ipcRenderer.invoke(C.terminal, what),
+  cancel: () => ipcRenderer.send(C.cancel),
   openUrl: (url) => ipcRenderer.send(C.openUrl, url),
   onLine: (callback) => ipcRenderer.on(C.line, (_e, line: string) => callback(line)),
+  onUrl: (callback) => ipcRenderer.on(C.url, (_e, url: string) => callback(url)),
 };
 
 contextBridge.exposeInMainWorld('volm', bridge);

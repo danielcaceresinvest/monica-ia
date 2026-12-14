@@ -29,6 +29,8 @@ export interface ApplyRequest {
   model?: string;
   /** The user accepted OpenClaw's warning that its agent can act on this computer. */
   acceptRisk?: boolean;
+  /** Sign in again even when OpenClaw already has an account for this brain. */
+  signInAgain?: boolean;
 }
 
 export interface ApplyResult {
@@ -45,8 +47,12 @@ export interface CerebroBridge {
   models(brain: string): Promise<string[]>;
   apply(request: ApplyRequest): Promise<ApplyResult>;
   terminal(what: { brain?: string; wizard?: boolean }): Promise<ApplyResult>;
+  /** Stops a setup in progress, such as a sign-in waiting for the browser. */
+  cancel(): void;
   openUrl(url: string): void;
   onLine(callback: (line: string) => void): void;
+  /** The sign-in page, to offer opening it again if the browser did not open. */
+  onUrl(callback: (url: string) => void): void;
 }
 
 export const CEREBRO_CHANNELS = {
@@ -56,6 +62,8 @@ export const CEREBRO_CHANNELS = {
   models: 'cerebro:models',
   apply: 'cerebro:apply',
   terminal: 'cerebro:terminal',
+  cancel: 'cerebro:cancel',
   openUrl: 'cerebro:open-url',
   line: 'cerebro:line',
+  url: 'cerebro:url',
 } as const;
