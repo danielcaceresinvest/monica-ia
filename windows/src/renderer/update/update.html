@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <link rel="stylesheet" href="update.css" />
+    <title>Actualizar Mónica</title>
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Actualizar Mónica</h1>
+      <p id="summary" class="lead" aria-live="polite">Buscando la última versión…</p>
+      <pre id="notes" hidden></pre>
+      <progress id="bar" max="1" value="0" hidden></progress>
+      <p id="message" role="status"></p>
+      <div class="buttons">
+        <button type="button" id="install" class="primary" hidden>Descargar e instalar</button>
+        <button type="button" id="cancel" hidden>Cancelar</button>
+        <button type="button" id="later" hidden>Más tarde</button>
+        <button type="button" id="check" hidden>Buscar de nuevo</button>
+      </div>
+      <footer><button type="button" id="page" class="link">Ver todas las versiones en GitHub</button></footer>
+    </main>
+    <script src="update.js"></script>
+  </body>
+</html>

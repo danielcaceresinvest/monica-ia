@@ -45,6 +45,20 @@ volm-voice
 
 Queda en el menú de aplicaciones como VOLM Voice, y registra los enlaces `volm-voice://`. Para desinstalar: `sudo apt remove volm-voice`. Los ajustes están en `~/.config/VOLM Voice` y los modelos en `~/.local/share/volm-voice`.
 
+### Actualizaciones
+
+Mónica consulta GitHub al rato de arrancar y después una vez al día. Si hay una versión publicada más nueva, avisa con una notificación y con «Instalar Mónica X.Y.Z…» en la bandeja. También se puede buscar a mano: bandeja › Buscar actualizaciones…
+
+La ventana muestra las novedades y, con **Descargar e instalar**:
+
+1. Descarga el instalador de este sistema desde la versión de GitHub.
+2. Comprueba su SHA256 contra el `SHA256SUMS.txt` de la versión. Si no coincide, lo borra y no instala nada.
+3. Lo instala:
+   - **Windows**: instalador en silencio; Mónica se cierra y el instalador la vuelve a abrir.
+   - **Linux**: `pkexec apt-get install`, que pide tu contraseña en una ventana; después Mónica se reinicia. Si no puede, abre el `.deb` para que lo instales tú.
+
+Solo se descargan archivos de las versiones de este repositorio. Se desactiva en Ajustes › General › Buscar versiones nuevas.
+
 ## Cerebro: OpenClaw y el modelo
 
 Mónica oye y habla en tu ordenador, pero para pensar usa un modelo de IA a través de OpenClaw. La ventana **Cerebro de Mónica** (bandeja › Cerebro de Mónica…, o Ajustes › OpenClaw) lo prepara todo:
@@ -146,9 +160,12 @@ npm run typecheck
 npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
 npm start           # la app de verdad
 npx electron . --cerebro        # la app, con la ventana Cerebro abierta
+npx electron . --update         # la app, buscando ya una versión nueva
 npm run pack        # la app empaquetada, sin instalador, para el sistema actual
 npm run dist:win    # el instalador de Windows (dist/VOLM-Voice-<versión>-setup.exe)
 npm run dist:linux  # los .deb de Linux, x64 y arm64
 npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
 npx electron . --demo --stage   # la interfaz sola, con texto de ejemplo
 ```
+
+Para probar las actualizaciones sin publicar nada: `VOLM_VERSION` hace creer a la app que es otra versión, `VOLM_UPDATE_API` cambia GitHub por un servidor tuyo con la misma respuesta que `releases/latest`, y `VOLM_UPDATE_PLATFORM=linux` (o `win32`) descarga el instalador de ese sistema sin ejecutarlo.

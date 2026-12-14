@@ -36,6 +36,8 @@ export interface Settings {
   openclawArgs: string[];
   /** Part of the microphone's name to use instead of the default one. */
   microphone: string;
+  /** Ask GitHub once a day for a newer version. */
+  checkUpdates: boolean;
 }
 
 export function defaultSettings(): Settings {
@@ -64,6 +66,7 @@ export function defaultSettings(): Settings {
     openclawCommand: [],
     openclawArgs: [],
     microphone: '',
+    checkUpdates: true,
   };
 }
 
