@@ -17,6 +17,20 @@ Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica 
 - Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
 - Unos 400 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
 
+## Instalación
+
+Genera el instalador en un PC con Windows (el instalador lleva el motor de voz compilado para Windows, así que no se puede generar desde un Mac):
+
+```powershell
+cd windows
+npm install
+npm run dist
+```
+
+Sale `windows\dist\VOLM-Voice-0.1.0-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
+
+Para desinstalar, ve a Configuración › Aplicaciones. Los modelos se quedan en `%LOCALAPPDATA%\VOLM Voice\models` y los ajustes en `%APPDATA%\VOLM Voice`; bórralos a mano si no vas a volver a usar Mónica.
+
 ## Uso
 
 - «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.
@@ -88,6 +102,7 @@ npm test            # tests unitarios
 npm run typecheck
 npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
 npm start           # la app de verdad
+npm run pack        # la app empaquetada, sin instalador, para el sistema actual
 npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
 npx electron . --demo --stage   # la interfaz sola, con texto de ejemplo
 ```

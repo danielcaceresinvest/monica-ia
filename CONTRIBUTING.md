@@ -29,6 +29,21 @@ Cuando `develop` está estable, se abre un pull request de `develop` a `main` pa
    ```
 4. Abre un pull request **contra `develop`** explicando qué cambia y por qué. No hay CI en GitHub: indica en el pull request que `swift build` y `swift test` pasan en tu máquina.
 
+### Versión de Windows
+
+La app de Windows está en `windows/` (Electron + TypeScript). Comprueba antes de abrir el pull request:
+
+```bash
+cd windows
+npm install
+npm run models    # una vez: modelos para los tests
+npm test
+npm run typecheck
+npm run e2e
+```
+
+La lógica sin interfaz va en `windows/src/core` y debe seguir a la de `Sources/VOLMVoiceCore`: si cambias una, cambia la otra y sus tests.
+
 ## Pautas
 
 - La lógica sin interfaz va en `VOLMVoiceCore` y lleva tests.

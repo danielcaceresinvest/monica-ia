@@ -4,6 +4,8 @@ Asistente de voz para macOS. Dices «Mónica», le hablas en español y te conte
 
 El reconocimiento de voz y la síntesis se hacen en tu Mac. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
+> **¿Usas Windows?** Hay una versión para Windows en [`windows/`](windows/README.md), con la misma conversación, la isla, el orbe y el modo clase.
+
 ## Requisitos
 
 - Mac con Apple Silicon y **macOS 26** o posterior.
