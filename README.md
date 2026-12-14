@@ -19,7 +19,7 @@ Los instaladores de cada versión están en [**Releases**](https://github.com/da
 | Windows 10 y 11 (64 bits) | `VOLM-Voice-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
 | Linux x64 / ARM64 (Ubuntu, Debian…) | `VOLM-Voice-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./VOLM-Voice-<versión>-amd64.deb` |
 
-Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala y te deja elegir el modelo en su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…): gratis (Ollama en tu ordenador, modelos gratis de OpenRouter, Groq, Gemini) o de pago (tu suscripción de Claude o ChatGPT, o claves API). No hace falta suscripción de Claude. Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
+Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala. En su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…) eliges el modelo iniciando sesión en el navegador, sin pegar claves: **Entrar con OpenRouter** (gratis), **Entrar con ChatGPT** o **Entrar con Claude** (con tu plan; si falta Claude Code, Mónica lo instala). No hace falta suscripción de Claude. Las claves API, Ollama y otros proveedores siguen en «Avanzado». Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
 
 Los instaladores no están firmados. La primera vez, Windows SmartScreen avisa: pulsa «Más información» y «Ejecutar de todas formas». macOS bloquea la app: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
 
