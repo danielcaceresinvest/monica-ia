@@ -52,6 +52,8 @@ Mónica oye y habla en tu ordenador, pero para pensar usa un modelo de IA a trav
 - **Si no tienes OpenClaw**, lo instala con su instalador oficial: en macOS y Linux, `install-cli.sh`, sin permisos de administrador y dentro de `~/.openclaw`; en Windows, `install.ps1`. Se abre sola al arrancar si Mónica no encuentra OpenClaw.
 - **Eliges el modelo**, gratis o de pago:
 
+<p align="center"><img src="docs/cerebro.png" width="520" alt="La ventana Cerebro de Mónica con Groq en uso y la lista de cerebros gratis y de pago"></p>
+
 | Cerebro | Coste | Qué necesitas |
 | --- | --- | --- |
 | En tu ordenador (Ollama) | Gratis, y nada sale de tu ordenador | [Ollama](https://ollama.com/download) con un modelo descargado y un equipo con bastante memoria |
