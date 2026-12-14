@@ -58,7 +58,7 @@ function paddedWav() {
 }
 
 const expected = [
-  /wake: Mónica/,
+  /(^|\s)wake$/m,
   /prompt: ¿qué tiempo hace en Sevilla\?/,
   /state thinking -> speaking/,
   /state speaking -> followUp/,

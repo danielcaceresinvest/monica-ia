@@ -469,7 +469,8 @@ export class AppModel implements ConversationEffects {
   private handleSegment(segment: TranscriptSegment): void {
     if (!this.prefs.wakeEnabled && this.controller.state === 'idle') return;
     const t = now();
-    if (segment.isFinal || segment.text !== this.lastVolatileLogged) {
+    // Raw recognizer output includes everything said near the mic: only for debugging, on request.
+    if (process.env.VOLM_LOG_TRANSCRIPTS === '1' && (segment.isFinal || segment.text !== this.lastVolatileLogged)) {
       this.logger.write(`${segment.isFinal ? 'final' : 'vol'} [lag ${(t - segment.end).toFixed(1)}s] ${segment.text}`);
       this.lastVolatileLogged = segment.isFinal ? '' : segment.text;
     }

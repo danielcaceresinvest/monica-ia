@@ -32,7 +32,10 @@ export class FakeEffects implements ConversationEffects {
     this.lastSubtitles = subs;
     this.lastProgress = followUpProgress;
   }
-  log() {}
+  logs: string[] = [];
+  log(message: string) {
+    this.logs.push(message);
+  }
 }
 
 /** Drives the controller like the app does: 20 ms audio frames, transcript segments on the same clock. */
