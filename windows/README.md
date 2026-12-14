@@ -11,18 +11,16 @@ Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de M
 ### Windows
 
 - Windows 10 (1809) o Windows 11, de 64 bits.
-- **OpenClaw**, de una de estas dos formas:
+- **OpenClaw**. Si no lo tienes, Mónica lo instala desde su ventana [Cerebro](#cerebro-openclaw-y-el-modelo). Si ya lo tienes, lo encuentra solo:
   - Instalado en Windows, con `openclaw` en el PATH (por ejemplo, con `npm install -g openclaw`).
-  - Instalado dentro de **WSL**. Mónica lo encuentra sola si `openclaw` está en el PATH de tu shell de Linux.
-
-  Comprueba que `openclaw acp` funciona en la terminal.
+  - Instalado dentro de **WSL**, con `openclaw` en el PATH de tu shell de Linux.
 - Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
 - Unos 400 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
 
 ### Linux
 
 - Ubuntu 22.04 o posterior, Debian 12 o cualquier distribución que instale paquetes `.deb`, en x64 o ARM64.
-- **OpenClaw** con `openclaw` en el PATH, en `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin` o `~/.volta/bin`. Si lo tienes en otro sitio (por ejemplo, con nvm), pon la ruta en Ajustes › OpenClaw › Comando.
+- **OpenClaw**. Si no lo tienes, Mónica lo instala en `~/.openclaw` desde su ventana [Cerebro](#cerebro-openclaw-y-el-modelo). Si ya lo tienes, lo busca en el PATH, `~/.openclaw/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin` y `~/.volta/bin`. En otro sitio (por ejemplo, con nvm), pon la ruta en Ajustes › OpenClaw › Comando.
 - Un escritorio con compositor (GNOME, KDE…) para que la isla sea transparente, y la extensión AppIndicator en GNOME para ver el icono de la bandeja.
 - Unos 400 MB libres. Los modelos se descargan en `~/.local/share/volm-voice/models`.
 
@@ -46,6 +44,25 @@ volm-voice
 ```
 
 Queda en el menú de aplicaciones como VOLM Voice, y registra los enlaces `volm-voice://`. Para desinstalar: `sudo apt remove volm-voice`. Los ajustes están en `~/.config/VOLM Voice` y los modelos en `~/.local/share/volm-voice`.
+
+## Cerebro: OpenClaw y el modelo
+
+Mónica oye y habla en tu ordenador, pero para pensar usa un modelo de IA a través de OpenClaw. La ventana **Cerebro de Mónica** (bandeja › Cerebro de Mónica…, o Ajustes › OpenClaw) lo prepara todo:
+
+- **Si no tienes OpenClaw**, lo instala con su instalador oficial: en macOS y Linux, `install-cli.sh`, sin permisos de administrador y dentro de `~/.openclaw`; en Windows, `install.ps1`. Se abre sola al arrancar si Mónica no encuentra OpenClaw.
+- **Eliges el modelo**, gratis o de pago:
+
+| Cerebro | Coste | Qué necesitas |
+| --- | --- | --- |
+| En tu ordenador (Ollama) | Gratis, y nada sale de tu ordenador | [Ollama](https://ollama.com/download) con un modelo descargado y un equipo con bastante memoria |
+| OpenRouter, modelos gratis | Gratis, con límite diario | Una clave gratuita de OpenRouter. OpenClaw prueba los modelos gratis y se queda con el mejor que sabe usar herramientas |
+| Groq | Cuota gratuita | Una clave de Groq. Muy rápido, va bien para hablar |
+| Google Gemini | Cuota gratuita | Una clave de Google AI Studio. En el plan gratis, Google puede usar lo que preguntas |
+| Claude o ChatGPT, con tu suscripción | Incluido en tu plan | Iniciar sesión una vez, en la terminal que abre Mónica |
+| Claude u OpenAI, con clave API | Pago por uso | Una clave de pago |
+| Otro proveedor | Según el proveedor | El asistente de OpenClaw, en una terminal |
+
+La primera vez, Mónica hace la configuración inicial de OpenClaw (Gateway local como servicio) y te pide aceptar su aviso: el agente puede leer y cambiar archivos y ejecutar órdenes en tu ordenador. Las claves se guardan en OpenClaw, nunca en la configuración de Mónica, y se le pasan por la entrada estándar, no en la línea de órdenes. Los modelos gratis suelen usar peor las herramientas (correo, agenda, web) y tardan más en contestar.
 
 ## Uso
 
@@ -118,6 +135,7 @@ npm test            # tests unitarios
 npm run typecheck
 npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
 npm start           # la app de verdad
+npx electron . --cerebro        # la app, con la ventana Cerebro abierta
 npm run pack        # la app empaquetada, sin instalador, para el sistema actual
 npm run dist:win    # el instalador de Windows (dist/VOLM-Voice-<versión>-setup.exe)
 npm run dist:linux  # los .deb de Linux, x64 y arm64

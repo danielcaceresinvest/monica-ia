@@ -40,6 +40,8 @@ export function windowsCandidates(env: Record<string, string | undefined>, home:
   add(env.ProgramFiles, 'nodejs');
   add(env.ProgramFiles, 'OpenClaw');
   add(env.LOCALAPPDATA, 'Programs', 'OpenClaw');
+  // The rootless installer's own prefix.
+  add(home, '.openclaw', 'bin');
   return dirs;
 }
 
@@ -99,6 +101,8 @@ export async function locateOpenClaw(configured: string[] | undefined, le: Locat
     '/usr/local/bin',
     '/usr/bin',
     path.posix.join(le.home, '.local', 'bin'),
+    // Where OpenClaw's rootless installer (install-cli.sh) puts it, and the one Mónica runs.
+    path.posix.join(le.home, '.openclaw', 'bin'),
     // npm's usual prefix for global installs without sudo, and Volta's.
     path.posix.join(le.home, '.npm-global', 'bin'),
     path.posix.join(le.home, '.volta', 'bin'),

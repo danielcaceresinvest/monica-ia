@@ -2,9 +2,11 @@ import { BrowserWindow, type IpcMainEvent, clipboard, ipcMain, screen, shell } f
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { type ApplyRequest, CEREBRO_CHANNELS as C } from '../shared/cerebroBridge';
 import { SETTINGS_CHANNELS as S, type SettingsSnapshot } from '../shared/settingsBridge';
 import { type Look, UI_CHANNELS as U, type ViewState } from '../shared/view';
 import type { AppModel, AppPaths } from './appModel';
+import { BRAINS } from './brains';
 import { VOICES } from './models';
 import { PTT_KEYS } from './pushToTalk';
 import { mergeSettings, type Settings } from './settings';
@@ -36,6 +38,7 @@ export class Interface {
   private island: BrowserWindow;
   private stage: BrowserWindow | null = null;
   private settings: BrowserWindow | null = null;
+  private cerebro: BrowserWindow | null = null;
   private hideTimer: NodeJS.Timeout | null = null;
   private levelTimer: NodeJS.Timeout;
   private readonly fonts: Look['fonts'];
@@ -55,6 +58,7 @@ export class Interface {
       toggleStage: () => this.toggleStage(),
       stageOpen: () => this.stage !== null,
       openSettings: () => this.openSettings(),
+      openCerebro: () => this.openCerebro(),
     };
     this.levelTimer = setInterval(() => this.sendLevels(), 33);
     screen.on('display-metrics-changed', () => this.placeIsland());
@@ -214,6 +218,33 @@ export class Interface {
     this.settings = win;
   }
 
+  // MARK: - Brain
+
+  openCerebro(): void {
+    if (this.cerebro) {
+      this.cerebro.show();
+      this.cerebro.focus();
+      return;
+    }
+    const win = new BrowserWindow({
+      width: 620,
+      height: 780,
+      minWidth: 520,
+      title: 'Cerebro de Mónica',
+      autoHideMenuBar: true,
+      icon: path.join(this.paths.resources, 'icon.png'),
+      webPreferences: this.webPreferences('cerebro.js'),
+    });
+    win.setMenu(null);
+    win.on('closed', () => (this.cerebro = null));
+    void win.loadFile(this.page('cerebro'));
+    this.cerebro = win;
+  }
+
+  private cerebroLine(line: string): void {
+    this.cerebro?.webContents.send(C.line, line);
+  }
+
   private snapshot(): SettingsSnapshot {
     return {
       prefs: this.model.prefs,
@@ -263,5 +294,35 @@ export class Interface {
       if (target) void shell.openPath(target);
     });
     ipcMain.on(S.copyKey, () => clipboard.writeText(this.model.prefs.urlKey));
+    ipcMain.on(S.cerebro, () => this.openCerebro());
+
+    const cerebro = this.model.cerebro;
+    ipcMain.handle(C.load, async () => ({ status: await cerebro.status(), brains: BRAINS, platform: process.platform }));
+    ipcMain.handle(C.refresh, () => cerebro.status());
+    ipcMain.handle(C.install, async () => {
+      const result = await cerebro.install((line) => this.cerebroLine(line));
+      if (result.ok) this.model.brainChanged();
+      return result;
+    });
+    ipcMain.handle(C.models, (_e, brain: string) => cerebro.models(String(brain)));
+    ipcMain.handle(C.apply, async (_e, request: ApplyRequest) => {
+      const clean: ApplyRequest = {
+        brain: String(request?.brain ?? ''),
+        key: typeof request?.key === 'string' ? request.key : undefined,
+        model: typeof request?.model === 'string' && request.model ? request.model : undefined,
+        acceptRisk: request?.acceptRisk === true,
+      };
+      const result = await cerebro.apply(clean, (line) => this.cerebroLine(line));
+      if (result.ok) this.model.brainChanged();
+      return result;
+    });
+    ipcMain.handle(C.terminal, (_e, what: { brain?: string; wizard?: boolean }) =>
+      cerebro.openTerminal({ brain: typeof what?.brain === 'string' ? what.brain : undefined, wizard: what?.wizard === true }),
+    );
+    ipcMain.on(C.openUrl, (_e, url: string) => {
+      // Only the links the catalog carries: key pages and downloads.
+      const known = BRAINS.flatMap((b) => [b.keyUrl, b.downloadUrl]).filter(Boolean);
+      if (known.includes(url)) void shell.openExternal(url);
+    });
   }
 }

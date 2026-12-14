@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'" />
+    <link rel="stylesheet" href="cerebro.css" />
+    <title>Cerebro de Mónica</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Cerebro de Mónica</h1>
+        <p class="lead">Mónica oye y habla en tu ordenador. Para pensar usa un modelo de IA a través de OpenClaw: elige cuál.</p>
+      </header>
+
+      <section id="status" class="status" aria-live="polite"><p>Comprobando OpenClaw…</p></section>
+
+      <section id="install" hidden>
+        <h2>Instalar OpenClaw</h2>
+        <p>Mónica usa el instalador oficial de OpenClaw. Descarga Node.js y OpenClaw (unos 150 MB) y los instala para tu usuario. Tarda unos minutos.</p>
+        <button type="button" id="install-button" class="primary">Instalar OpenClaw</button>
+      </section>
+
+      <section id="choose" hidden>
+        <h2>Gratis</h2>
+        <div class="brains" data-group="free"></div>
+        <h2>De pago</h2>
+        <div class="brains" data-group="paid"></div>
+      </section>
+
+      <section id="detail" hidden>
+        <h2 id="detail-title"></h2>
+        <p id="detail-summary"></p>
+        <dl class="facts">
+          <div><dt>Coste</dt><dd id="fact-cost"></dd></div>
+          <div><dt>Privacidad</dt><dd id="fact-privacy"></dd></div>
+          <div><dt>Velocidad</dt><dd id="fact-speed"></dd></div>
+          <div><dt>Herramientas</dt><dd id="fact-tools"></dd></div>
+        </dl>
+
+        <div id="part-key" class="part">
+          <label class="row"><span>Clave API</span><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Pega aquí tu clave" /></label>
+          <p class="hint"><button type="button" id="get-key" class="link">Conseguir una clave</button> <span id="key-saved" hidden>· Ya hay una clave guardada: deja el campo vacío para seguir usándola.</span></p>
+        </div>
+
+        <div id="part-local" class="part">
+          <p class="hint">Abre Ollama y descarga al menos un modelo. Si no lo tienes: <button type="button" id="get-ollama" class="link">descargar Ollama</button>.</p>
+        </div>
+
+        <div id="part-login" class="part">
+          <p class="hint">Se abre una terminal con el inicio de sesión de OpenClaw. Cuando termines, vuelve aquí y pulsa «Usar este cerebro».</p>
+          <button type="button" id="login">Iniciar sesión en una terminal</button>
+        </div>
+
+        <label id="part-model" class="row part"><span>Modelo</span><select id="model"><option value="">El recomendado</option></select></label>
+
+        <label id="part-risk" class="risk part">
+          <input type="checkbox" id="risk" />
+          <span>Entiendo que el agente de OpenClaw puede actuar en este ordenador: leer y cambiar archivos, ejecutar órdenes y usar las cuentas que le conecte.</span>
+        </label>
+
+        <button type="button" id="apply" class="primary">Usar este cerebro</button>
+      </section>
+
+      <p id="message" role="status"></p>
+      <pre id="log" hidden></pre>
+
+      <footer>
+        <button type="button" id="wizard" class="link">Abrir el asistente completo de OpenClaw</button>
+        <button type="button" id="refresh" class="link">Comprobar de nuevo</button>
+      </footer>
+    </main>
+    <script src="cerebro.js"></script>
+  </body>
+</html>

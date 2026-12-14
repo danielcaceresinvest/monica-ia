@@ -75,6 +75,7 @@ for (const button of form.querySelectorAll<HTMLButtonElement>('[data-shift]')) {
 for (const button of form.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   button.addEventListener('click', () => volm.open(button.dataset.open as 'config' | 'log' | 'models'));
 }
+document.getElementById('open-cerebro')!.addEventListener('click', () => volm.openCerebro());
 document.getElementById('copy-key')!.addEventListener('click', (event) => {
   volm.copyKey();
   const button = event.currentTarget as HTMLButtonElement;
