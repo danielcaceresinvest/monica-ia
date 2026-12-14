@@ -1,0 +1,578 @@
+import { BrowserWindow, app, ipcMain, net, session, shell } from 'electron';
+import path from 'node:path';
+import fs from 'node:fs';
+import { spawn } from 'node:child_process';
+import {
+  type ACPUpdate,
+  ConversationController,
+  type ConversationEffects,
+  type Subtitles,
+  type TranscriptSegment,
+  type VoiceState,
+  WakeDetector,
+  defaultConversationConfig,
+  subtitles,
+} from '../core';
+import { AUDIO_CHANNELS as A } from '../shared/audioBridge';
+import { now } from '../shared/clock';
+import { briefingDue, dayStamp, shiftTime } from './briefing';
+import { EngineHost } from './engineHost';
+import { parseLink } from './links';
+import type { Log } from './log';
+import { ModelManager, extractInWorker, findRecognizer, findVoice, modelDir } from './models';
+import { OpenClawBridge } from './openclawBridge';
+import { locateOpenClaw } from './openclawLocate';
+import { PushToTalk, pttKey } from './pushToTalk';
+import { type Settings, SettingsStore, StateStore } from './settings';
+import { SpeechOut } from './speechOut';
+import { TrayMenu } from './tray';
+
+export interface AppPaths {
+  userData: string;
+  logs: string;
+  models: string;
+  resources: string;
+  /** Folder with the built main.js, engine.js, preload and renderer files. */
+  out: string;
+}
+
+/** What the island and the stage draw. */
+export interface ViewState {
+  state: VoiceState;
+  subtitles: Subtitles;
+  followUpProgress: number;
+  /** A problem or a download worth showing when nothing else is going on. */
+  notice: string | null;
+}
+
+export interface Levels {
+  input: number;
+  output: number;
+}
+
+/** Maps decibels to the 0…1 level the orb uses. */
+export function level(db: number): number {
+  return Math.min(1, Math.max(0, (db + 55) / 40));
+}
+
+/** Wires audio, recognition, OpenClaw and the voice together around the conversation controller. */
+export class AppModel implements ConversationEffects {
+  readonly store: SettingsStore;
+  prefs: Settings;
+  readonly controller = new ConversationController();
+  readonly levels: Levels = { input: 0, output: 0 };
+  view: ViewState = { state: 'offline', subtitles: subtitles({ status: 'Conectando' }), followUpProgress: 0, notice: null };
+  /** Called whenever `view` changes. */
+  onView: (view: ViewState) => void = () => {};
+  /** Set by the interface layer; until then the tray falls back to simpler actions. */
+  ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void } | null = null;
+
+  private readonly state: StateStore;
+  private readonly models: ModelManager;
+  private readonly bridge: OpenClawBridge;
+  private readonly engine: EngineHost;
+  private readonly speech: SpeechOut;
+  private readonly ptt: PushToTalk;
+  private audioWindow: BrowserWindow | null = null;
+  /** The audio page is loaded and can play; until then (or after a crash) sentences finish at once. */
+  private audioReady = false;
+  private tray: TrayMenu | null = null;
+  private ticker: NodeJS.Timeout | null = null;
+  private briefingTimer: NodeJS.Timeout | null = null;
+  private currentPrompt: number | null = null;
+  private lastState: VoiceState = 'offline';
+  private lastVolatileLogged = '';
+  private pendingAnnouncements: string[] = [];
+  private notices = new Map<string, string>();
+  private quitting = false;
+  /** Minutes before the next model download attempt; doubles after each failure. */
+  private retryMinutes = { asr: 1, tts: 1 };
+
+  constructor(
+    private readonly paths: AppPaths,
+    private readonly logger: Log,
+  ) {
+    this.store = new SettingsStore(paths.userData);
+    this.prefs = this.store.load();
+    this.state = new StateStore(paths.userData);
+    this.models = new ModelManager(paths.models, (url) => net.fetch(url), logger.write, extractInWorker(path.join(paths.out, 'extract-worker.js')));
+    this.bridge = new OpenClawBridge({
+      sessionKey: this.prefs.sessionKey,
+      extraArgs: this.prefs.openclawArgs,
+      log: logger.write,
+      locate: () =>
+        locateOpenClaw(process.env.VOLM_OPENCLAW ? JSON.parse(process.env.VOLM_OPENCLAW) : this.prefs.openclawCommand, {
+          platform: process.platform,
+          env: process.env,
+          home: app.getPath('home'),
+          exists: (f) => fs.existsSync(f),
+          run: runForOutput,
+        }),
+    });
+    this.engine = new EngineHost(path.join(paths.out, 'engine.js'), logger.write);
+    this.speech = new SpeechOut(
+      this.engine,
+      {
+        play: (pcm) => this.sendAudio(A.play, pcm),
+        stop: (gen) => this.sendAudio(A.stop, gen),
+      },
+      () => this.engine.isRunning() && this.audioReady,
+    );
+    this.ptt = new PushToTalk(
+      (down) => (down ? this.controller.manualListen(now()) : this.controller.manualRelease(now())),
+      logger.write,
+      process.platform,
+      () => this.setNotice('ptt', 'La tecla para hablar no funciona; mira el registro'),
+    );
+  }
+
+  // MARK: - Lifecycle
+
+  start(): void {
+    this.logger.write(`--- VOLM Voice ${app.getVersion()} start (${process.platform} ${process.arch}, Electron ${process.versions.electron})`);
+    this.applyPrefs();
+    this.controller.effects = this;
+
+    this.bridge.onUp = () => this.controller.bridgeChanged(true, now());
+    this.bridge.onDown = () => this.controller.bridgeChanged(false, now());
+    this.bridge.onUpdate = (update) => this.handleUpdate(update);
+    this.bridge.onPromptDone = (id, reason) => {
+      if (id !== this.currentPrompt) return;
+      this.currentPrompt = null;
+      this.controller.agentFinished(reason, now());
+    };
+    this.bridge.onPromptError = (id, message) => {
+      if (id !== this.currentPrompt) return;
+      this.currentPrompt = null;
+      this.controller.agentFailed(message, now());
+    };
+
+    this.speech.onSentenceStarted = () => this.controller.sentenceStarted(now());
+    this.speech.onSentenceFinished = () => this.controller.sentenceFinished(now());
+
+    this.engine.onSegment = (segment) => this.handleSegment(segment);
+    this.engine.onPCM = (pcm) => this.speech.handlePCM(pcm);
+    this.engine.onLost = () => this.speech.lost();
+    this.engine.onReady = (what) => this.setNotice(what, null);
+    this.engine.onError = (what, message) =>
+      this.setNotice(what, what === 'tts' ? 'La voz no funciona; mira el registro' : what === 'asr' ? 'El reconocimiento de voz no funciona; mira el registro' : message);
+
+    this.tray = new TrayMenu(this.paths.resources, {
+      talk: () => this.talkNow(),
+      stop: () => this.stopNow(),
+      setWake: (on) => this.updatePrefs({ wakeEnabled: on }),
+      setPushToTalk: (on) => this.updatePrefs({ pushToTalk: on }),
+      setLaunchAtLogin: (on) => this.setLaunchAtLogin(on),
+      toggleStage: () => this.ui?.toggleStage(),
+      reconnect: () => this.bridge.restart(),
+      openSettings: () => (this.ui ? this.ui.openSettings() : void shell.openPath(this.store.file)),
+      openLog: () => void shell.openPath(this.logger.file),
+      quit: () => app.quit(),
+    });
+    this.refreshTray();
+
+    this.installAudioIpc();
+    this.engine.start();
+    void this.loadModels();
+    this.createAudioWindow();
+    this.bridge.start();
+    this.ticker = setInterval(() => this.controller.tick(now()), 100);
+    this.briefingTimer = setInterval(() => this.checkBriefing(), 30_000);
+    this.updateHotkey();
+  }
+
+  shutdown(): void {
+    this.quitting = true;
+    if (this.ticker) clearInterval(this.ticker);
+    if (this.briefingTimer) clearInterval(this.briefingTimer);
+    // Late events from the bridge, the engine or the audio window must not touch what is going away.
+    this.controller.effects = null;
+    this.bridge.onDown = this.bridge.onUp = () => {};
+    this.engine.onLost = () => {};
+    this.speech.onSentenceStarted = this.speech.onSentenceFinished = () => {};
+    this.ptt.stop();
+    this.bridge.shutdown();
+    this.engine.shutdown();
+    this.tray?.destroy();
+    this.tray = null;
+    this.logger.write('--- VOLM Voice stop');
+  }
+
+  /** Sends to the audio window unless it is gone or reloading. */
+  private sendAudio(channel: string, payload?: unknown): void {
+    const win = this.audioWindow;
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send(channel, payload);
+  }
+
+  /** The next download attempt for a model, waiting 1, 2, 4… up to 30 minutes after each failure. */
+  private retry(kind: 'asr' | 'tts', load: () => Promise<void>): string {
+    const minutes = this.retryMinutes[kind];
+    this.retryMinutes[kind] = Math.min(minutes * 2, 30);
+    setTimeout(() => !this.quitting && void load(), minutes * 60_000);
+    return minutes === 1 ? '1 min' : `${minutes} min`;
+  }
+
+  /** Saves and applies a change to the preferences, from the tray or the settings window. */
+  updatePrefs(change: Partial<Settings>): void {
+    const before = this.prefs;
+    this.prefs = { ...this.prefs, ...change };
+    this.store.save(this.prefs);
+    this.applyPrefs();
+    if (before.pushToTalk !== this.prefs.pushToTalk || before.pushToTalkKey !== this.prefs.pushToTalkKey) this.updateHotkey();
+    if (before.voice !== this.prefs.voice || before.voiceSpeed !== this.prefs.voiceSpeed) void this.loadVoice();
+    if (before.microphone !== this.prefs.microphone) this.startCapture();
+    this.refreshTray();
+  }
+
+  shiftBriefing(minutes: number): void {
+    const next = shiftTime(this.prefs.briefingHour, this.prefs.briefingMinute, minutes);
+    this.updatePrefs({ briefingHour: next.hour, briefingMinute: next.minute });
+  }
+
+  private applyPrefs(): void {
+    const config = defaultConversationConfig();
+    config.followUpSeconds = this.prefs.followUpSeconds;
+    config.followUpQuestionSeconds = this.prefs.followUpQuestionSeconds;
+    config.confirmSeconds = this.prefs.confirmSeconds;
+    config.endOfUtteranceSilence = this.prefs.endOfUtteranceSilence;
+    this.controller.config = config;
+    this.controller.wake = new WakeDetector(this.prefs.wakeWords);
+  }
+
+  // MARK: - Models and engine
+
+  private async loadModels(): Promise<void> {
+    await Promise.all([this.loadRecognizer(), this.loadVoice()]);
+  }
+
+  private async loadRecognizer(): Promise<void> {
+    const spec = findRecognizer(this.prefs.recognizer);
+    try {
+      const dir = await this.models.ensure(spec.model, (f) => this.setNotice('asr', `Descargando el oído de Mónica · ${Math.round(f * 100)} %`));
+      this.retryMinutes.asr = 1;
+      this.setNotice('asr', 'Preparando el reconocimiento de voz');
+      this.engine.setRecognizer(dir);
+    } catch (error) {
+      this.logger.write(`recognizer download failed: ${String(error)}`);
+      const wait = this.retry('asr', () => this.loadRecognizer());
+      this.setNotice('asr', `No he podido descargar el reconocimiento de voz · reintento en ${wait}`);
+    }
+  }
+
+  private async loadVoice(): Promise<void> {
+    const voice = findVoice(this.prefs.voice);
+    try {
+      const dir = await this.models.ensure(voice.model, (f) => this.setNotice('tts', `Descargando la voz de Mónica · ${Math.round(f * 100)} %`));
+      this.retryMinutes.tts = 1;
+      // The user may have picked another voice while this one downloaded; the last choice wins.
+      if (findVoice(this.prefs.voice).id !== voice.id) return;
+      this.setNotice('tts', 'Preparando la voz');
+      this.engine.setVoice({ dir, model: voice.onnx, speaker: voice.speaker, speed: this.prefs.voiceSpeed });
+    } catch (error) {
+      this.logger.write(`voice download failed: ${String(error)}`);
+      if (findVoice(this.prefs.voice).id !== voice.id) return;
+      const wait = this.retry('tts', () => this.loadVoice());
+      this.setNotice('tts', `No he podido descargar la voz · reintento en ${wait}`);
+    }
+  }
+
+  /** Model folders on disk, for the settings window. */
+  installedModelDir(kind: 'asr' | 'tts'): string {
+    return kind === 'asr' ? modelDir(this.paths.models, findRecognizer(this.prefs.recognizer).model) : modelDir(this.paths.models, findVoice(this.prefs.voice).model);
+  }
+
+  // MARK: - Audio window
+
+  private createAudioWindow(): void {
+    const win = new BrowserWindow({
+      show: false,
+      width: 200,
+      height: 100,
+      skipTaskbar: true,
+      webPreferences: {
+        preload: path.join(this.paths.out, 'preload', 'audio.js'),
+        backgroundThrottling: false,
+        autoplayPolicy: 'no-user-gesture-required',
+        contextIsolation: true,
+        sandbox: true,
+      },
+    });
+    this.audioWindow = win;
+    win.webContents.on('did-finish-load', () => {
+      this.audioReady = true;
+      this.startCapture();
+    });
+    win.webContents.on('render-process-gone', (_e, details) => {
+      this.logger.write(`audio window gone: ${details.reason}`);
+      this.audioReady = false;
+      this.speech.lost();
+      if (!this.quitting) setTimeout(() => !win.isDestroyed() && win.webContents.reload(), 1000);
+    });
+    void win.loadFile(path.join(this.paths.out, 'renderer', 'audio.html'));
+  }
+
+  private startCapture(): void {
+    this.sendAudio(A.start, { microphone: this.prefs.microphone });
+  }
+
+  private installAudioIpc(): void {
+    // Only our own pages ask for the mic.
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      callback(permission === 'media' && wc === this.audioWindow?.webContents);
+    });
+    session.defaultSession.setPermissionCheckHandler((wc, permission) => permission === 'media' && wc === this.audioWindow?.webContents);
+
+    ipcMain.on(A.chunk, (_e, samples: Float32Array, _t: number, db: number) => {
+      // Stamped here, on the clock everything else in this process uses; the IPC hop is a millisecond.
+      const t = now();
+      this.engine.audio(samples, t);
+      this.levels.input = level(db);
+      this.controller.audioLevel(db, t);
+    });
+    ipcMain.on(A.outputLevel, (_e, db: number) => {
+      this.levels.output = level(db);
+    });
+    ipcMain.on(A.player, (_e, kind: 'started' | 'finished', id: number, gen: number) => {
+      if (kind === 'started') this.speech.playerStarted(id, gen);
+      else this.speech.playerFinished(id, gen);
+    });
+    let lastMic = '';
+    ipcMain.on(A.status, (_e, kind: string, message: string) => {
+      // A denied mic is retried every 10 s; log only changes.
+      if (`${kind} ${message}` !== lastMic) this.logger.write(`mic: ${kind} ${message}`);
+      lastMic = `${kind} ${message}`;
+      if (kind === 'mic-ok') this.setNotice('mic', null);
+      else if (kind === 'mic-denied') this.setNotice('mic', 'Sin permiso de micrófono · Configuración › Privacidad › Micrófono');
+      else this.setNotice('mic', 'No puedo usar el micrófono · reintentando');
+    });
+    ipcMain.on(A.log, (_e, message: string) => this.logger.write(`audio: ${message}`));
+  }
+
+  // MARK: - Recognition and agent
+
+  private handleSegment(segment: TranscriptSegment): void {
+    if (!this.prefs.wakeEnabled && this.controller.state === 'idle') return;
+    const t = now();
+    if (segment.isFinal || segment.text !== this.lastVolatileLogged) {
+      this.logger.write(`${segment.isFinal ? 'final' : 'vol'} [lag ${(t - segment.end).toFixed(1)}s] ${segment.text}`);
+      this.lastVolatileLogged = segment.isFinal ? '' : segment.text;
+    }
+    this.controller.transcript(segment, t);
+  }
+
+  private handleUpdate(update: ACPUpdate): void {
+    switch (update.type) {
+      case 'agentChunk':
+        this.controller.agentChunk(update.text);
+        break;
+      case 'toolCall':
+        this.logger.write(`tool: ${update.kind ?? '-'} ${update.title ?? ''}`);
+        this.controller.agentTool(update.kind, update.title);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // MARK: - User actions
+
+  talkNow(): void {
+    this.controller.manualListen(now());
+  }
+
+  stopNow(): void {
+    this.controller.manualStop(now());
+  }
+
+  reconnect(): void {
+    this.bridge.restart();
+  }
+
+  orbTapped(): void {
+    const t = now();
+    switch (this.controller.state) {
+      case 'idle':
+        this.controller.manualListen(t);
+        break;
+      case 'listening':
+        this.controller.manualRelease(t);
+        break;
+      case 'thinking':
+      case 'speaking':
+      case 'followUp':
+        this.controller.manualStop(t);
+        break;
+      case 'offline':
+        this.bridge.restart();
+        break;
+    }
+  }
+
+  /** The ✓ and ✕ under a "¿lo hago?" card. Saying it works too. */
+  answerCard(yes: boolean): void {
+    this.controller.manualPrompt(yes ? 'Sí, hazlo.' : 'No, no lo hagas.', now());
+  }
+
+  launchAtLogin(): boolean {
+    return app.getLoginItemSettings().openAtLogin;
+  }
+
+  setLaunchAtLogin(on: boolean): void {
+    app.setLoginItemSettings({ openAtLogin: on });
+    this.refreshTray();
+  }
+
+  open(url: string): void {
+    const link = parseLink(url, this.prefs.urlKey);
+    if (!link) return;
+    switch (link.action) {
+      case 'listen':
+        this.talkNow();
+        break;
+      case 'stop':
+        this.stopNow();
+        break;
+      case 'stage':
+        this.ui?.toggleStage();
+        break;
+      case 'ask':
+        this.logger.write(`link ask: ${link.text}`);
+        this.controller.manualPrompt(link.text, now());
+        break;
+      case 'say':
+        this.logger.write(`link say: ${link.text}`);
+        if (!this.controller.announce(link.text, now())) this.pendingAnnouncements.push(link.text);
+        break;
+      case 'refused':
+        this.logger.write(`link refused: ${link.reason}`);
+        break;
+    }
+  }
+
+  /** Announcements that arrived mid-conversation wait for the next quiet moment. */
+  private flushAnnouncements(): void {
+    const next = this.pendingAnnouncements[0];
+    if (this.controller.state !== 'idle' || next === undefined) return;
+    if (this.controller.announce(next, now())) this.pendingAnnouncements.shift();
+  }
+
+  /** Says the morning summary once a day, at the set time or up to two hours later. */
+  private checkBriefing(): void {
+    if (!this.prefs.briefingEnabled || this.controller.state !== 'idle') return;
+    const date = new Date();
+    if (!briefingDue(this.prefs.briefingHour, this.prefs.briefingMinute, date, this.state.get<number>('lastBriefingDay'))) return;
+    this.state.set('lastBriefingDay', dayStamp(date));
+    this.logger.write('briefing');
+    this.controller.manualPrompt(this.prefs.briefingPrompt, now());
+  }
+
+  private updateHotkey(): void {
+    if (this.prefs.pushToTalk) this.ptt.start(this.prefs.pushToTalkKey);
+    else this.ptt.stop();
+  }
+
+  // MARK: - View
+
+  private setNotice(key: string, message: string | null): void {
+    if (message === null) this.notices.delete(key);
+    else this.notices.set(key, message);
+    const notice = [...this.notices.values()][0] ?? null;
+    if (notice !== this.view.notice) {
+      this.view = { ...this.view, notice };
+      this.onView(this.view);
+      this.refreshTray();
+    }
+  }
+
+  stateLabel(): string {
+    switch (this.view.state) {
+      case 'idle':
+        return this.prefs.wakeEnabled ? 'Esperando «Mónica»' : 'En pausa';
+      case 'listening':
+        return 'Escuchando';
+      case 'thinking':
+        return 'Pensando';
+      case 'speaking':
+        return 'Hablando';
+      case 'followUp':
+        return 'Te escucho';
+      case 'offline':
+        return 'Sin conexión con OpenClaw';
+    }
+  }
+
+  private refreshTray(): void {
+    this.tray?.update({
+      label: this.stateLabel(),
+      notice: this.view.notice,
+      wakeEnabled: this.prefs.wakeEnabled,
+      pushToTalk: this.prefs.pushToTalk,
+      pushToTalkLabel: pttKey(this.prefs.pushToTalkKey).label,
+      launchAtLogin: this.launchAtLogin(),
+      stageOpen: this.ui?.stageOpen() ?? false,
+    });
+  }
+
+  /** The interface layer calls this when a window opens or closes. */
+  refresh(): void {
+    this.refreshTray();
+  }
+
+  // MARK: - ConversationEffects
+
+  sendPrompt(text: string): void {
+    this.currentPrompt = this.bridge.prompt(text);
+    if (this.currentPrompt === null) this.controller.agentFailed('sin conexión', now());
+  }
+
+  cancelPrompt(): void {
+    this.bridge.cancel();
+    this.currentPrompt = null;
+  }
+
+  speak(sentence: string): void {
+    this.speech.speak(sentence);
+  }
+
+  stopSpeaking(): void {
+    this.speech.stop();
+  }
+
+  conversationChanged(state: VoiceState, subs: Subtitles, followUpProgress: number): void {
+    if (state !== this.lastState) {
+      if (state === 'listening' && this.lastState === 'idle') this.sendAudio(A.chime);
+      this.lastState = state;
+      if (state === 'idle' && this.pendingAnnouncements.length > 0) setTimeout(() => this.flushAnnouncements(), 1000);
+    }
+    this.view = { ...this.view, state, subtitles: subs, followUpProgress };
+    this.onView(this.view);
+    this.refreshTray();
+  }
+
+  log(message: string): void {
+    this.logger.write(message);
+  }
+}
+
+/** Runs a short command and resolves with its trimmed stdout, or null if it fails or takes over 15 s. */
+function runForOutput(command: string, args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    let out = '';
+    const child = spawn(command, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(null);
+    }, 15_000);
+    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
+    child.on('error', () => {
+      clearTimeout(timer);
+      resolve(null);
+    });
+    // 'close', not 'exit': stdout may still hold data when the process exits.
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve(code === 0 ? out.trim() : null);
+    });
+  });
+}

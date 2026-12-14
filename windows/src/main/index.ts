@@ -1,0 +1,95 @@
+import { app } from 'electron';
+import path from 'node:path';
+import { AppModel, type AppPaths } from './appModel';
+import { SCHEME, linkFromArgv } from './links';
+import { Log } from './log';
+
+// The same Windows app id as the installer, so notifications and the taskbar group under VOLM Voice.
+app.setAppUserModelId('studio.volm.voice');
+// Mónica's voice plays through the same audio stack the mic is captured with, so the echo canceller hears it.
+app.commandLine.appendSwitch('enable-features', 'ChromeWideEchoCancellation');
+
+// Development hooks: a separate profile, and the fake OpenClaw instead of the real one.
+// On a Mac the native app already owns "VOLM Voice"; this build must never touch its config.json.
+const profile =
+  process.env.VOLM_USER_DATA ?? (process.platform === 'win32' ? null : path.join(app.getPath('appData'), 'VOLM Voice (Electron)'));
+if (profile) {
+  app.setPath('userData', profile);
+  app.setAppLogsPath(path.join(profile, 'logs'));
+}
+if (process.argv.includes('--fake-openclaw')) {
+  process.env.VOLM_OPENCLAW = JSON.stringify(['node', path.join(__dirname, '..', 'scripts', 'fake-openclaw.mjs')]);
+}
+
+/**
+ * The native speech libraries may open model files with narrow (non-Unicode) paths on Windows, which
+ * breaks on profiles like C:\Users\José. Such profiles keep the models in ProgramData instead.
+ */
+function asciiModelsDir(dir: string): string {
+  if (process.platform !== 'win32' || !/[^\x00-\x7f]/.test(dir)) return dir;
+  return path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'VOLM Voice', 'models');
+}
+
+function paths(): AppPaths {
+  const userData = app.getPath('userData');
+  const local = process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'VOLM Voice') : userData;
+  return {
+    userData,
+    logs: app.getPath('logs'),
+    // Models are big; on Windows they go to the local (not roaming) profile.
+    models: process.env.VOLM_MODELS_DIR ?? asciiModelsDir(path.join(local, 'models')),
+    resources: app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(__dirname, '..', 'resources'),
+    out: __dirname,
+  };
+}
+
+if (!app.requestSingleInstanceLock()) {
+  // Another Mónica is running; it gets our command line (and any volm-voice:// link) instead.
+  app.quit();
+} else {
+  let model: AppModel | null = null;
+  const pendingLinks: string[] = [];
+
+  const handleLink = (url: string) => {
+    if (model) model.open(url);
+    else pendingLinks.push(url);
+  };
+
+  app.on('second-instance', (_event, argv) => {
+    const link = linkFromArgv(argv);
+    // Opening the app again (say, from the Start menu) means "listen".
+    if (link) handleLink(link);
+    else model?.talkNow();
+  });
+
+  // macOS, for development.
+  app.on('open-url', (event, url) => {
+    event.preventDefault();
+    handleLink(url);
+  });
+
+  if (app.isPackaged) {
+    app.setAsDefaultProtocolClient(SCHEME);
+  } else if (process.argv[1]) {
+    app.setAsDefaultProtocolClient(SCHEME, process.execPath, [path.resolve(process.argv[1])]);
+  }
+
+  // A tray app: closing every window must not quit it.
+  app.on('window-all-closed', () => {});
+
+  app.whenReady().then(() => {
+    const p = paths();
+    const log = new Log(p.logs);
+    model = new AppModel(p, log);
+    model.start();
+    const first = linkFromArgv(process.argv);
+    if (first) pendingLinks.push(first);
+    for (const url of pendingLinks.splice(0)) model.open(url);
+    app.on('before-quit', () => {
+      model?.shutdown();
+      log.close();
+    });
+  });
+
+  if (process.platform === 'darwin') app.dock?.hide();
+}
