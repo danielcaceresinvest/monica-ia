@@ -9,6 +9,9 @@ struct VOLMVoiceApp: App {
     var body: some Scene {
         MenuBarExtra {
             Text("Mónica: \(model.stateLabel)")
+            if let version = model.updateAvailable {
+                Button("Instalar Mónica \(version)…") { model.openUpdate(check: false) }
+            }
             Divider()
             Button("Hablar con Mónica") { model.talkNow() }
             Button("Parar") { model.stopNow() }
@@ -22,6 +25,7 @@ struct VOLMVoiceApp: App {
             Button("Reconectar con OpenClaw") { model.reconnect() }
             Button("Cerebro de Mónica…") { model.openCerebro() }
             Button("Ajustes…") { model.openSettings() }
+            Button("Buscar actualizaciones…") { model.openUpdate(check: true) }
             Button("Ver registro") { model.openLog() }
             Divider()
             Button("Salir de VOLM Voice") { NSApp.terminate(nil) }

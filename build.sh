@@ -30,6 +30,11 @@ if [[ $DMG == 0 ]]; then
   find Resources/Fonts -maxdepth 1 \( -name "*.otf" -o -name "*.ttf" \) -exec cp {} "$APP/Contents/Resources/Fonts/" \; 2>/dev/null || true
 fi
 
+# Only the .dmg's app swaps itself for newer releases; a local build stays the developer's.
+if [[ $DMG == 1 ]]; then
+  /usr/libexec/PlistBuddy -c "Add :VOLMReleaseBuild bool true" "$APP/Contents/Info.plist"
+fi
+
 IDENTITY="VOLM Dev"
 if security find-certificate -c "$IDENTITY" >/dev/null 2>&1; then
   codesign --force --sign "$IDENTITY" --identifier studio.volm.voice "$APP"

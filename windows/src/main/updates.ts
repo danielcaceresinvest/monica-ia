@@ -265,6 +265,8 @@ export class Updater {
       return false;
     }
     const sums = release.assets.find((a) => a.name === 'SHA256SUMS.txt');
+    // Only the latest download is kept.
+    fs.rmSync(this.options.dir, { recursive: true, force: true });
     this.abort = new AbortController();
     try {
       this.set({ ...base, kind: 'downloading', progress: 0 });

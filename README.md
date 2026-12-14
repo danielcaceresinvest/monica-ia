@@ -64,9 +64,24 @@ La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz.
 - «Mónica, ¿qué tiempo hace en Sevilla?» — la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Desde el menú: hablar ahora, pausar la escucha, reconectar con OpenClaw, elegir el cerebro (el modelo), modo clase (ventana grande para proyector).
+- Desde el menú: hablar ahora, pausar la escucha, reconectar con OpenClaw, elegir el cerebro (el modelo), modo clase (ventana grande para proyector) y buscar actualizaciones.
 
-Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase y `--cerebro` la ventana del modelo.
+Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase, `--cerebro` la ventana del modelo y `--update` la de actualizaciones.
+
+### Actualizaciones
+
+La app del `.dmg` busca en GitHub una versión nueva al rato de arrancar y después una vez al día. Si la hay, abre la ventana **Actualizar Mónica** con las novedades. También puedes buscar a mano: menú › Buscar actualizaciones…
+
+**Descargar e instalar** hace esto:
+
+1. Descarga el `.dmg` de la versión.
+2. Comprueba su SHA256 contra el `SHA256SUMS.txt` de la versión. Si no coincide, lo borra y no instala nada.
+3. Copia la app nueva junto a la tuya y verifica su firma.
+4. Cierra Mónica, cambia una app por otra y la vuelve a abrir.
+
+Si la carpeta de la app no se puede escribir, abre el `.dmg` para que la arrastres tú. Una app compilada con `./build.sh` no se sustituye nunca: también abre el `.dmg`, para no pisar tu propia compilación.
+
+Se desactiva en Ajustes › Actualizaciones. Para probarlo sin publicar nada: `VOLM_VERSION`, `VOLM_UPDATE_API` (un servidor con la misma respuesta que `releases/latest`) y `VOLM_UPDATE_DRY_RUN=1`, que descarga y comprueba sin instalar.
 
 ### Configuración
 
