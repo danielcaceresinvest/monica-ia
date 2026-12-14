@@ -4,7 +4,7 @@ Gracias por querer mejorar Mónica. Cualquier aportación es bienvenida: código
 
 ## Ramas
 
-- `main`: versión estable. Protegida: nadie hace push directo, solo entra código por pull request aprobado y con los tests en verde.
+- `main`: versión estable. Protegida: nadie hace push directo, solo entra código por pull request aprobado y con los tests en verde en local.
 - `develop`: integración. Aquí llegan todos los pull requests. Protegida igual que `main`.
 - Ramas de trabajo, siempre desde `develop`:
   - `feature/<nombre>` para funciones nuevas (`feature/wake-word-ingles`).
@@ -27,7 +27,7 @@ Cuando `develop` está estable, se abre un pull request de `develop` a `main` pa
    swift build
    swift test
    ```
-4. Abre un pull request **contra `develop`** explicando qué cambia y por qué. La CI ejecuta `swift build` y `swift test`; debe estar en verde.
+4. Abre un pull request **contra `develop`** explicando qué cambia y por qué. No hay CI en GitHub: indica en el pull request que `swift build` y `swift test` pasan en tu máquina.
 
 ## Pautas
 
