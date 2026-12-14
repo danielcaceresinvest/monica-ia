@@ -10,7 +10,7 @@ struct StageView: View {
     let onAnswer: (Bool) -> Void
 
     private let paper = Color(nsColor: Palette.paper)
-    private let red = Color(nsColor: Palette.red)
+    private let accent = Color(nsColor: Palette.accent)
 
     private func mono(_ size: CGFloat) -> Font {
         Fonts.mono.map { Font.custom($0, size: size) } ?? .system(size: size, design: .monospaced)
@@ -27,7 +27,7 @@ struct StageView: View {
             VStack(spacing: unit * 0.32) {
                 Spacer(minLength: 0)
                 OrbView(model: orb)
-                    .frame(width: unit * 2.6, height: unit * 2.6)
+                    .frame(width: unit * 3.2, height: unit * 3.2)
                     .contentShape(Circle())
                     .onTapGesture(perform: onTap)
                 if !vm.subtitles.you.isEmpty {
@@ -57,7 +57,7 @@ struct StageView: View {
                             .font(.system(size: unit * 0.2, weight: .semibold))
                             .foregroundStyle(paper)
                     } else {
-                        Circle().fill(vm.state == .offline ? paper.opacity(0.3) : red).frame(width: unit * 0.12, height: unit * 0.12)
+                        Circle().fill(vm.state == .offline ? paper.opacity(0.3) : accent).frame(width: unit * 0.12, height: unit * 0.12)
                     }
                     Text(vm.subtitles.status.uppercased())
                         .font(mono(unit * 0.2))

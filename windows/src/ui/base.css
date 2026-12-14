@@ -5,7 +5,9 @@
   --paper-62: rgba(229, 225, 215, 0.62);
   --paper-12: rgba(229, 225, 215, 0.12);
   --paper-08: rgba(229, 225, 215, 0.08);
-  --red: #e2231a;
+  /* Ocean blue, the colour of the drop; text on it uses --on-accent, paper would not be readable enough. */
+  --accent: #4a86f5;
+  --on-accent: #06122b;
   --grotesk: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
   /* Springs, approximated: opening overshoots a little, closing never does. */
@@ -114,7 +116,7 @@ body {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--red);
+  background: var(--accent);
 }
 
 .dot-offline {
@@ -152,7 +154,7 @@ body {
 }
 
 .card.is-confirm .card-icon {
-  color: var(--red);
+  color: var(--accent);
 }
 
 .card-title {
@@ -198,7 +200,8 @@ body {
 }
 
 .answer.yes {
-  background: var(--red);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .answer:hover {
@@ -207,5 +210,5 @@ body {
 
 canvas.orb.no-webgl {
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 60%, var(--red), #5c0d09);
+  background: radial-gradient(circle at 40% 35%, #6fb8ff, var(--accent) 45%, #0d2a6b);
 }
