@@ -69,12 +69,26 @@ final class OpenClawBridge {
 
     // MARK: - Process
 
-    private static func executable() -> URL? {
+    /// Where `openclaw` usually is: Homebrew's npm, /usr/local, ~/.local and the rootless installer's ~/.openclaw.
+    static func executable() -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        for path in ["/opt/homebrew/bin/openclaw", "/usr/local/bin/openclaw", "\(home)/.local/bin/openclaw"] where FileManager.default.isExecutableFile(atPath: path) {
+        let candidates = ["/opt/homebrew/bin/openclaw", "/usr/local/bin/openclaw", "\(home)/.local/bin/openclaw", "\(home)/.openclaw/bin/openclaw"]
+        for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
             return URL(fileURLWithPath: path)
         }
         return nil
+    }
+
+    /// Apps started from the Finder get a short PATH; `openclaw` needs to find node.
+    static func environment() -> [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
+        return env
+    }
+
+    /// `openclaw` for one-off commands (the brain setup), or nil when it is not installed.
+    static func cli() -> OpenClawCLI? {
+        executable().map { OpenClawCLI(executable: $0, environment: environment()) }
     }
 
     private func launch() {
@@ -87,9 +101,7 @@ final class OpenClawBridge {
         let p = Process()
         p.executableURL = exe
         p.arguments = ["acp", "--session", sessionKey, "--no-prefix-cwd"]
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
-        p.environment = env
+        p.environment = Self.environment()
         p.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
         let inPipe = Pipe()
         let outPipe = Pipe()

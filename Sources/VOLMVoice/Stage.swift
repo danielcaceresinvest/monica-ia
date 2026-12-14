@@ -167,6 +167,10 @@ struct SettingsView: View {
             row("Movimiento a cortes") { Toggle("", isOn: $model.prefs.cut).labelsHidden() }
 
             Divider()
+            Text("OpenClaw").font(.headline)
+            row("Cerebro") { Button("Elegir el modelo de Mónica…") { model.openCerebro() } }
+
+            Divider()
             Text("Resumen de la mañana").font(.headline)
             row("Decirlo cada día") {
                 Toggle("", isOn: $model.prefs.briefingEnabled).labelsHidden()

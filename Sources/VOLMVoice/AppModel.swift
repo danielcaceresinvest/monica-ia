@@ -37,6 +37,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private var signalSources: [DispatchSourceSignal] = []
     private var briefingTimer: Timer?
     private let settingsWindow = SettingsWindowController()
+    private let cerebroWindow = CerebroWindowController()
     private lazy var stage: StageController = {
         let stage = StageController { [unowned self] in
             StageView(vm: self.islandModel, orb: self.orb, onTap: { [weak self] in self?.orbTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
@@ -91,6 +92,18 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         }
 
         bridge.start()
+        cerebroWindow.vm.onBrainChanged = { [weak self] in self?.reconnect() }
+        if CommandLine.arguments.contains("--cerebro") { openCerebro() }
+        // If Mónica still cannot reach OpenClaw after a few seconds, offer the brain setup when OpenClaw
+        // is missing, not set up or without a model. A working but slow OpenClaw is left alone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, !self.bridge.isUp else { return }
+            Task { @MainActor in
+                let status = await self.cerebroWindow.vm.service.status()
+                Log.write("openclaw setup: found=\(status.found) configured=\(status.configured) model=\(status.model ?? "-") ready=\(status.ready)")
+                if !self.bridge.isUp, !status.found || !status.configured || status.model == nil { self.openCerebro() }
+            }
+        }
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { guard let self else { return }; self.controller.tick(at: self.now) }
         }
@@ -266,6 +279,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
 
     func openLog() { NSWorkspace.shared.open(Log.url) }
     func openSettings() { settingsWindow.show(model: self) }
+    func openCerebro() { cerebroWindow.show() }
 
     /// The ✓ and ✕ under a "¿lo hago?" card. Saying it works too.
     private func answerCard(_ yes: Bool) {

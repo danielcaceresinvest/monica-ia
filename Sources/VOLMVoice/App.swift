@@ -20,6 +20,7 @@ struct VOLMVoiceApp: App {
             Toggle("Modo clase (pantalla grande)", isOn: Binding(get: { model.stageOpen }, set: { _ in model.toggleStage() }))
             Divider()
             Button("Reconectar con OpenClaw") { model.reconnect() }
+            Button("Cerebro de Mónica…") { model.openCerebro() }
             Button("Ajustes…") { model.openSettings() }
             Button("Ver registro") { model.openLog() }
             Divider()
