@@ -19,7 +19,7 @@ Los instaladores de cada versión están en [**Releases**](https://github.com/da
 | Windows 10 y 11 (64 bits) | `VOLM-Voice-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
 | Linux x64 / ARM64 (Ubuntu, Debian…) | `VOLM-Voice-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./VOLM-Voice-<versión>-amd64.deb` |
 
-En todos hace falta **OpenClaw** instalado y configurado: comprueba que `openclaw acp` funciona en la terminal.
+Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala y te deja elegir el modelo en su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…): gratis (Ollama en tu ordenador, modelos gratis de OpenRouter, Groq, Gemini) o de pago (tu suscripción de Claude o ChatGPT, o claves API). No hace falta suscripción de Claude. Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
 
 Los instaladores no están firmados. La primera vez, Windows SmartScreen avisa: pulsa «Más información» y «Ejecutar de todas formas». macOS bloquea la app: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
 
@@ -39,7 +39,7 @@ El resto de este documento es para el Mac. Windows y Linux tienen su propia guí
 ### Requisitos
 
 - **macOS 26** o posterior, en Apple Silicon o Intel.
-- **OpenClaw** con el comando `openclaw` en `/opt/homebrew/bin`, `/usr/local/bin` o `~/.local/bin`.
+- **OpenClaw**. Si no lo tienes, Mónica lo instala en `~/.openclaw` desde la ventana Cerebro de Mónica, que se abre sola si no lo encuentra. Si ya lo tienes, lo busca en `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` y `~/.openclaw/bin`.
 - Una **voz de Siri en español** descargada: Ajustes del Sistema › Accesibilidad › Contenido leído › Voz del sistema › Gestionar voces. Por defecto se usa `com.apple.siri.natural.Luisa`.
 - Para compilar: **Xcode** o las Command Line Tools con Swift 6 (`xcode-select --install`).
 
@@ -64,9 +64,9 @@ La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz.
 - «Mónica, ¿qué tiempo hace en Sevilla?» — la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Desde el menú: hablar ahora, pausar la escucha, reconectar con OpenClaw, modo clase (ventana grande para proyector).
+- Desde el menú: hablar ahora, pausar la escucha, reconectar con OpenClaw, elegir el cerebro (el modelo), modo clase (ventana grande para proyector).
 
-Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase.
+Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase y `--cerebro` la ventana del modelo.
 
 ### Configuración
 
