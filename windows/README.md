@@ -30,25 +30,18 @@ La tecla para hablar solo funciona en Windows. En Linux se habla diciendo «Món
 
 ## Instalación
 
-Los instaladores se generan desde cualquier sistema (Windows, Mac o Linux). Cada uno lleva el motor de voz de su plataforma, que `scripts/native.mjs` descarga antes de empaquetar:
-
-```bash
-cd windows
-npm install
-npm run dist:win     # dist/VOLM-Voice-0.1.0-setup.exe
-npm run dist:linux   # dist/VOLM-Voice-0.1.0-amd64.deb y dist/VOLM-Voice-0.1.0-arm64.deb
-```
+Descarga el instalador de la [última versión](https://github.com/danielcaceresinvest/monica-ia/releases/latest). Los cambios de cada versión están en el [CHANGELOG](../CHANGELOG.md).
 
 ### Windows
 
-Abre `VOLM-Voice-0.1.0-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
+Abre `VOLM-Voice-<versión>-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
 
 Para desinstalar, ve a Configuración › Aplicaciones. Los modelos se quedan en `%LOCALAPPDATA%\VOLM Voice\models` y los ajustes en `%APPDATA%\VOLM Voice`; bórralos a mano si no vas a volver a usar Mónica.
 
 ### Linux
 
 ```bash
-sudo apt install ./VOLM-Voice-0.1.0-amd64.deb   # o el de arm64
+sudo apt install ./VOLM-Voice-<versión>-amd64.deb   # o el de arm64
 volm-voice
 ```
 
@@ -115,7 +108,7 @@ Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`.
 
 ## Desarrollo
 
-Necesitas Node.js 22 o posterior. Todo funciona también en macOS y Linux. En el Mac, la app usa su propio perfil (`VOLM Voice (Electron)`) y nunca toca el de la app nativa.
+Necesitas Node.js 22 o posterior. Todo funciona también en macOS y Linux. Los instaladores se generan desde cualquier sistema: `scripts/native.mjs` descarga antes el motor de voz de la plataforma de destino, y cada instalador lleva solo el suyo. En el Mac, la app usa su propio perfil (`VOLM Voice (Electron)`) y nunca toca el de la app nativa.
 
 ```bash
 cd windows
@@ -126,6 +119,8 @@ npm run typecheck
 npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
 npm start           # la app de verdad
 npm run pack        # la app empaquetada, sin instalador, para el sistema actual
+npm run dist:win    # el instalador de Windows (dist/VOLM-Voice-<versión>-setup.exe)
+npm run dist:linux  # los .deb de Linux, x64 y arm64
 npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
 npx electron . --demo --stage   # la interfaz sola, con texto de ejemplo
 ```

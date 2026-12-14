@@ -29,9 +29,9 @@ Cuando `develop` está estable, se abre un pull request de `develop` a `main` pa
    ```
 4. Abre un pull request **contra `develop`** explicando qué cambia y por qué. No hay CI en GitHub: indica en el pull request que `swift build` y `swift test` pasan en tu máquina.
 
-### Versión de Windows
+### Versión de Windows y Linux
 
-La app de Windows está en `windows/` (Electron + TypeScript). Comprueba antes de abrir el pull request:
+La app de Windows y Linux está en `windows/` (Electron + TypeScript). Comprueba antes de abrir el pull request:
 
 ```bash
 cd windows
@@ -43,6 +43,18 @@ npm run e2e
 ```
 
 La lógica sin interfaz va en `windows/src/core` y debe seguir a la de `Sources/VOLMVoiceCore`: si cambias una, cambia la otra y sus tests.
+
+## Versiones
+
+Mónica sigue [versionado semántico](https://semver.org/lang/es/), con un solo número para Mac, Windows y Linux. Mientras sea 0.x, sube el segundo número (0.**2**.0) con funciones nuevas o cambios que rompen algo, y el tercero (0.2.**1**) con arreglos.
+
+Si tu pull request cambia algo que nota quien usa Mónica, añade una línea a [CHANGELOG.md](CHANGELOG.md), en «Sin publicar».
+
+Para publicar una versión hace falta un Mac, Node.js y `gh` con sesión iniciada:
+
+1. Crea una rama `release/X.Y.Z` y ejecuta `node scripts/version.mjs X.Y.Z`. Pone el número en `Resources/Info.plist` y en `windows/package.json`, y convierte «Sin publicar» del CHANGELOG en la entrada de la versión, con fecha. Revisa esa entrada y lleva la rama a `main` por pull request, como cualquier cambio.
+2. Con `main` actualizado, ejecuta `scripts/release.sh --dry-run`. Pasa los tests del Mac y de `windows/`, el e2e, y genera los cuatro instaladores y las notas en `build/release/vX.Y.Z/`, sin publicar nada.
+3. Si todo está bien, `scripts/release.sh`. Crea la etiqueta `vX.Y.Z` y la Release en GitHub con los instaladores, sus sumas SHA-256 y la entrada del CHANGELOG. Queda como la última versión en el lateral del repositorio. Con `--pre` se publica como versión previa.
 
 ## Pautas
 

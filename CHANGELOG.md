@@ -1,0 +1,32 @@
+# Changelog
+
+Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen [versionado semántico](https://semver.org/lang/es/). Mac, Windows y Linux comparten número de versión.
+
+## [Sin publicar]
+
+### Añadido
+
+- Versiones con número único para las tres plataformas, este CHANGELOG y los scripts `scripts/version.mjs` y `scripts/release.sh` para publicar cada versión con sus instaladores.
+
+### Cambiado
+
+- El README principal cubre Mac, Windows y Linux, con descargas y versiones.
+
+## [0.1.0] - 2026-12-14
+
+Primera versión con instaladores.
+
+### Añadido
+
+- Versión para Windows y Linux en `windows/` (Electron + TypeScript): la misma conversación que en el Mac, la isla con el orbe, el modo clase, los ajustes, el resumen de la mañana y los enlaces `volm-voice://`.
+- Reconocimiento de voz (Kroko) y voz de Mónica (Piper) sin conexión, con sherpa-onnx. Los modelos se descargan en el primer arranque.
+- OpenClaw instalado en Windows o dentro de WSL.
+- En Windows, mantener una tecla para hablar (por defecto Ctrl derecha).
+- Instaladores: `.exe` para Windows, `.deb` x64 y ARM64 para Linux y `.dmg` universal con la app nativa del Mac. El `.dmg` de esta versión lleva la app del Mac con el número 0.2.0, de antes de unificar las versiones.
+
+### Quitado
+
+- La CI de GitHub. Las comprobaciones se hacen en local antes de cada pull request.
+
+[Sin publicar]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/danielcaceresinvest/monica-ia/releases/tag/v0.1.0
