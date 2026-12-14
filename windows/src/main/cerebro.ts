@@ -14,6 +14,7 @@ import {
   ollamaArgs,
   onboardArgs,
   parseJsonTail,
+  serviceProblem,
   pickModel,
 } from './brains';
 import path from 'node:path';
@@ -72,6 +73,8 @@ export interface CerebroOptions {
   openUrl?: (url: string) => Promise<void> | void;
   /** For OpenRouter's key exchange; tests replace it. */
   fetch?: typeof fetch;
+  /** How long to wait between checks for a Gateway that was just installed (tests use 0). */
+  gatewayWaitMs?: number;
   /** Finds Claude Code. */
   locateClaude?: () => Promise<OpenClawLaunch | null>;
   /** Anthropic's installer for Claude Code; tests replace it. */
@@ -117,7 +120,7 @@ export class Cerebro {
 
   async status(): Promise<CerebroStatus> {
     const launch = await this.cli.launch();
-    if (!launch) return { found: false, configured: false, running: false, model: null, brain: null, ready: false, providers: [] };
+    if (!launch) return { found: false, configured: false, running: false, service: false, model: null, brain: null, ready: false, providers: [] };
     const [version, gateway, models] = await Promise.all([
       this.cli.run(['--version'], { timeoutMs: 30_000 }),
       this.cli.run(['gateway', 'status', '--json'], { timeoutMs: 30_000 }),
@@ -138,6 +141,7 @@ export class Cerebro {
       version: version?.stdout.trim().split('\n').pop()?.replace(/^OpenClaw\s+/, '') || undefined,
       configured: state.configured,
       running: state.running,
+      service: state.service,
       model,
       brain: brainForModel(model, providers)?.id ?? null,
       ready,
@@ -201,9 +205,18 @@ export class Cerebro {
       };
       const stopped = () => (signal.aborted ? { ok: false, message: 'Cancelado.' } : null);
 
+      // A first setup that stopped at the service (or a service removed since) leaves OpenClaw
+      // configured with no Gateway to answer Mónica: install it before anything else.
+      if (before.configured && !before.running && !before.service) {
+        const result = await step('Instalando el servicio de OpenClaw (el Gateway)…', ['gateway', 'install', '--json'], undefined, 5 * 60_000);
+        if (result.code !== 0) return stopped() ?? { ok: false, message: serviceProblem(result) ?? failure('No se pudo instalar el Gateway de OpenClaw', result) };
+      }
+
       if (brain.access === 'local') {
         const result = await step('Conectando con Ollama…', ollamaArgs(request.model ?? null, !before.configured), undefined, 15 * 60_000);
-        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?', result) };
+        if (result.code !== 0) {
+          return stopped() ?? { ok: false, message: serviceProblem(result) ?? failure('No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?', result) };
+        }
         return this.done(onLine);
       }
 
@@ -218,7 +231,7 @@ export class Cerebro {
         if (!claude.ok) return stopped() ?? claude;
         const env = claude.dir ? { PATH: `${claude.dir}${path.delimiter}${process.env.PATH ?? ''}` } : undefined;
         const result = await step('Conectando Claude con OpenClaw…', claudeArgs(!before.configured), undefined, 10 * 60_000, env);
-        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo conectar Claude', result) };
+        if (result.code !== 0) return stopped() ?? { ok: false, message: serviceProblem(result) ?? failure('No se pudo conectar Claude', result) };
         if (request.model) {
           const set = await step(`Eligiendo ${request.model}…`, ['models', 'set', request.model]);
           if (set.code !== 0) return { ok: false, message: failure(`No se pudo elegir ${request.model}`, set) };
@@ -228,7 +241,7 @@ export class Cerebro {
 
       if (!before.configured) {
         const result = await step('Preparando OpenClaw por primera vez…', onboardArgs({ installDaemon: true }), undefined, 10 * 60_000);
-        if (result.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudo preparar OpenClaw', result) };
+        if (result.code !== 0) return stopped() ?? { ok: false, message: serviceProblem(result) ?? failure('No se pudo preparar OpenClaw', result) };
       }
 
       if (brain.id === 'openrouter-free' && (!hasCredentials || request.signInAgain)) {
@@ -356,9 +369,21 @@ export class Cerebro {
   }
 
   private async done(onLine: (line: string) => void): Promise<ApplyResult> {
-    const after = await this.status();
+    let after = await this.status();
+    // A Gateway installed a moment ago takes a few seconds to answer.
+    for (let i = 0; i < 3 && after.configured && !after.running; i++) {
+      await new Promise((resolve) => setTimeout(resolve, this.options.gatewayWaitMs ?? 3000));
+      after = await this.status();
+    }
     onLine(after.model ? `Modelo: ${after.model}` : 'Sin modelo');
     if (!after.model) return { ok: false, message: 'OpenClaw no tiene modelo después de configurarlo.', status: after };
+    if (!after.running) {
+      return {
+        ok: false,
+        message: `Mónica usará ${after.model}, pero el Gateway de OpenClaw no responde y no podrá contestarte. Comprueba con openclaw gateway status.`,
+        status: after,
+      };
+    }
     return {
       ok: true,
       message: after.ready ? `Listo. Mónica piensa con ${after.model}.` : `Mónica usará ${after.model}, pero OpenClaw no ha podido comprobar el acceso todavía.`,

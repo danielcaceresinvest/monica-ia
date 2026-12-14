@@ -4,6 +4,12 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+### Arreglado
+
+- Cerebro de Mónica: si OpenClaw no puede instalar su servicio, el Gateway, Mónica explica por qué en lugar de mostrar las últimas líneas de OpenClaw. En Linux, cuando la carpeta `~/.config/systemd/user` admite escritura de otros usuarios, dice qué carpeta es y cómo quitarles el permiso ([#21](https://github.com/danielcaceresinvest/monica-ia/issues/21)).
+- Si una primera configuración se quedó a medias, sin el servicio, Mónica lo instala con `openclaw gateway install` en el siguiente intento. Antes se lo saltaba, decía «Listo» y no contestaba.
+- Mónica ya no dice «Listo» si el Gateway de OpenClaw no responde.
+
 ### Seguridad
 
 - El log ya no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre. Antes quedaba escrito todo lo que transcribía; ahora solo lo que le pides. Para depurar el reconocimiento, `VOLM_LOG_TRANSCRIPTS=1`. Los logs que ya tienes conservan lo anterior: bórralos si quieres.

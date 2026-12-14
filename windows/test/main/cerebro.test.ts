@@ -17,14 +17,14 @@ let stateFile: string;
 const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 const lines: string[] = [];
 const cerebro = (found = true) =>
-  new Cerebro({ locate: async () => (found ? launch : null), log: () => {}, platform: 'linux', detach: async () => true });
+  new Cerebro({ locate: async () => (found ? launch : null), log: () => {}, platform: 'linux', detach: async () => true, gatewayWaitMs: 0 });
 
 const fakeClaude = path.join(__dirname, '..', '..', 'scripts', 'fake-claude.mjs');
 const claudeLaunch: OpenClawLaunch = { command: process.execPath, prefix: [fakeClaude], sessionCwd: os.tmpdir(), viaCmd: false, label: 'fake claude' };
 
 /** A Cerebro whose sign-ins run for real on this system: a hidden terminal through `script`. */
 const signingIn = (extra: Partial<CerebroOptions> = {}) =>
-  new Cerebro({ locate: async () => launch, log: () => {}, locateClaude: async () => claudeLaunch, ...extra });
+  new Cerebro({ locate: async () => launch, log: () => {}, locateClaude: async () => claudeLaunch, gatewayWaitMs: 0, ...extra });
 
 /**
  * Plays the browser and OpenRouter: «signs in» by calling the callback with a code, and swaps that code
@@ -65,6 +65,7 @@ beforeEach(() => {
 afterEach(() => {
   delete process.env.FAKE_OPENCLAW_STATE;
   delete process.env.FAKE_OLLAMA;
+  delete process.env.FAKE_DAEMON;
 });
 
 describe('cerebro with a fresh OpenClaw', () => {
@@ -197,6 +198,53 @@ describe('cerebro with a fresh OpenClaw', () => {
     const result = await cerebro().apply({ brain: 'other', acceptRisk: true }, () => {});
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/sesión/);
+  });
+
+  // Issue #21: systemd refuses a unit folder others can write to.
+  it('says how to fix a folder that keeps the Gateway service from installing, before opening any browser', async () => {
+    process.env.FAKE_DAEMON = 'unsafe';
+    const router = fakeOpenRouter();
+    const result = await signingIn({ openUrl: router.openUrl, fetch: router.fetch }).apply({ brain: 'openrouter-free', acceptRisk: true }, () => {});
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('/home/ana/.config/systemd/user');
+    expect(result.message).toContain('chmod go-w "/home/ana/.config/systemd/user"');
+    expect(result.message).not.toContain('Backup');
+    expect(router.opened).toEqual([]);
+    expect(state().configured).toBe(true);
+  });
+
+  it('installs the Gateway service a failed first setup left out, then signs in', async () => {
+    process.env.FAKE_DAEMON = 'unsafe';
+    await cerebro().apply({ brain: 'openrouter-free', acceptRisk: true }, () => {});
+    expect((await cerebro().status()).running).toBe(false);
+    delete process.env.FAKE_DAEMON;
+    const router = fakeOpenRouter();
+    const result = await signingIn({ openUrl: router.openUrl, fetch: router.fetch }).apply({ brain: 'openrouter-free', acceptRisk: true }, () => {});
+    expect(result.ok, result.message).toBe(true);
+    expect(result.message).toMatch(/^Listo/);
+    expect(result.status).toMatchObject({ running: true, service: true });
+    const s = state();
+    expect(s.calls).toContain('gateway install --json');
+    expect(s.calls.filter((c: string) => c.startsWith('onboard'))).toHaveLength(1);
+    expect(s.lastKey).toBe('sk-or-v1-fake');
+  });
+
+  it('does not say it is ready while the Gateway cannot be installed', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, service: false, model: 'groq/openai/gpt-oss-20b', providers: ['groq'], calls: [] }));
+    process.env.FAKE_DAEMON = 'unsafe';
+    const result = await cerebro().apply({ brain: 'groq' }, () => {});
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain('chmod go-w');
+    expect(state().calls).not.toContainEqual(expect.stringMatching(/^models set/));
+  });
+
+  it('does not say it is ready when the Gateway does not answer', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, gatewayDown: true, model: 'groq/openai/gpt-oss-20b', providers: ['groq'], calls: [] }));
+    const result = await cerebro().apply({ brain: 'groq' }, () => {});
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/Gateway de OpenClaw no responde/);
+    expect(result.message).not.toMatch(/^Listo/);
+    expect(state().calls).not.toContain('gateway install --json');
   });
 });
 

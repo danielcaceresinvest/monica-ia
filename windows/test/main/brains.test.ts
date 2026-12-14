@@ -142,6 +142,23 @@ describe('openclaw output', () => {
     expect(failure('Falló', { code: 1, stdout: '{\n"ok": false\n}', stderr: 'boom\n[openclaw] Help: openclaw --help' })).toBe('Falló: boom');
     expect(failure('Falló', { code: 1, stdout: '', stderr: '' })).toBe('Falló.');
   });
+
+  // The output of issue #21, from a Linux whose systemd unit folder was group-writable.
+  it('explains why the Gateway service did not install', async () => {
+    const { serviceProblem } = await import('../../src/main/brains');
+    const stderr =
+      'Gateway service install failed: SERVICE_DEFINITION_UNKNOWN: [unsafe-permissions] The service directory (~/.config/systemd/user) or its nearest existing ancestor "/home/insider/.config/systemd/user" is group/world-writable. Inspect ownership and permissions locally.\nTip: rerun `openclaw gateway install` after fixing the error.';
+    const stdout = 'Updated ~/.openclaw/openclaw.json\nBackup: ~/.openclaw/openclaw.json.bak\n{"ok":false,"phase":"daemon-install"}';
+    expect(serviceProblem({ stdout, stderr })).toBe(
+      'OpenClaw no instala su servicio porque otros usuarios pueden escribir en /home/insider/.config/systemd/user. ' +
+        'Si esa carpeta es tuya, quítales el permiso con chmod go-w "/home/insider/.config/systemd/user" (sin -R ni sudo) y vuelve a pulsar el botón.',
+    );
+    expect(serviceProblem({ stdout: '', stderr: 'Gateway service install failed: systemctl --user unavailable' })).toBe(
+      'OpenClaw no ha podido instalar su servicio, el Gateway: systemctl --user unavailable',
+    );
+    expect(serviceProblem({ stdout: '{"ok":false,"phase":"daemon-install"}', stderr: '' })).toBe('OpenClaw no ha podido instalar su servicio, el Gateway.');
+    expect(serviceProblem({ stdout: '', stderr: '[openclaw] Reason: No credentials were written.' })).toBeNull();
+  });
 });
 
 describe('signing in without keys', () => {

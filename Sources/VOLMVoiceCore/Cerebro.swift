@@ -9,6 +9,8 @@ public struct CerebroStatus: Equatable, Sendable {
     public var configured = false
     /// The Gateway answers.
     public var running = false
+    /// The Gateway's service (launchd, systemd or a scheduled task) is installed.
+    public var service = false
     /// The default model, as `provider/model`.
     public var model: String?
     public var brain: String?
@@ -159,12 +161,17 @@ public final class CerebroService: @unchecked Sendable {
     private var busy = false
     private var current: CancelToken?
 
-    /// `openURL` opens the OpenRouter sign-in in the browser; `exchange`, `locateClaude` and
-    /// `claudeInstaller` are for tests.
+    /// How long to wait between checks for a Gateway that was just installed (tests use zero).
+    private let gatewayWait: Duration
+
+    /// `openURL` opens the OpenRouter sign-in in the browser; `exchange`, `locateClaude`,
+    /// `claudeInstaller` and `gatewayWait` are for tests.
     public init(locate: @escaping @Sendable () -> OpenClawCLI?, log: @escaping @Sendable (String) -> Void = { _ in },
                 openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil,
-                locateClaude: (@Sendable () -> OpenClawCLI?)? = nil, claudeInstaller: (URL, [String])? = nil) {
+                locateClaude: (@Sendable () -> OpenClawCLI?)? = nil, claudeInstaller: (URL, [String])? = nil,
+                gatewayWait: Duration = .seconds(3)) {
         self.locate = locate
+        self.gatewayWait = gatewayWait
         self.log = log
         self.openURL = openURL
         self.exchange = exchange
@@ -194,6 +201,7 @@ public final class CerebroService: @unchecked Sendable {
         let state = Brains.gatewayState(Brains.parseJSONTail(g.stdout))
         s.configured = state.configured
         s.running = state.running
+        s.service = state.service
         let info = Brains.parseJSONTail(m.stdout) as? [String: Any]
         s.model = info?["resolvedDefault"] as? String
         s.providers = (((info?["auth"] as? [String: Any])?["providers"] as? [[String: Any]]) ?? []).compactMap { $0["provider"] as? String }
@@ -253,12 +261,24 @@ public final class CerebroService: @unchecked Sendable {
             return await cli.run(args, input: input, extraEnvironment: env, timeout: timeout, cancel: token,
                                  onLine: { if readable($0) { onLine($0) } })
         }
+        func problem(_ title: String, _ r: CLIResult) -> String {
+            Brains.serviceProblem(stdout: r.stdout, stderr: r.stderr) ?? failure(title, r)
+        }
+
+        // A first setup that stopped at the service (or a service removed since) leaves OpenClaw
+        // configured with no Gateway to answer Mónica: install it before anything else.
+        if before.configured, !before.running, !before.service {
+            let r = await step("Instalando el servicio de OpenClaw (el Gateway)…", ["gateway", "install", "--json"], timeout: 5 * 60)
+            guard r.code == 0 else {
+                return token.isCancelled ? cancelled : CerebroResult(ok: false, message: problem("No se pudo instalar el Gateway de OpenClaw", r))
+            }
+        }
 
         if brain.access == .local {
             let r = await step("Conectando con Ollama…", Brains.ollamaArgs(model: model, firstTime: !before.configured), timeout: 15 * 60)
             guard r.code == 0 else {
                 return token.isCancelled ? cancelled
-                    : CerebroResult(ok: false, message: failure("No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?", r))
+                    : CerebroResult(ok: false, message: problem("No se pudo conectar con Ollama. ¿Está abierto y con algún modelo descargado?", r))
             }
             return await done(onLine)
         }
@@ -274,7 +294,7 @@ public final class CerebroService: @unchecked Sendable {
             guard claude.ok else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: claude.message) }
             let env = claude.dir.map { ["PATH": "\($0):\(cli.environment["PATH"] ?? "")"] } ?? [:]
             let r = await step("Conectando Claude con OpenClaw…", Brains.claudeArgs(firstTime: !before.configured), timeout: 10 * 60, env: env)
-            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo conectar Claude", r)) }
+            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: problem("No se pudo conectar Claude", r)) }
             if let model {
                 let set = await step("Eligiendo \(model)…", ["models", "set", model])
                 guard set.code == 0 else { return CerebroResult(ok: false, message: failure("No se pudo elegir \(model)", set)) }
@@ -284,7 +304,7 @@ public final class CerebroService: @unchecked Sendable {
 
         if !before.configured {
             let r = await step("Preparando OpenClaw por primera vez…", Brains.onboardArgs(installDaemon: true), timeout: 10 * 60)
-            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo preparar OpenClaw", r)) }
+            guard r.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: problem("No se pudo preparar OpenClaw", r)) }
         }
 
         if brain.id == "openrouter-free", !hasCredentials || signInAgain {
@@ -387,10 +407,19 @@ public final class CerebroService: @unchecked Sendable {
     }
 
     private func done(_ onLine: @Sendable (String) -> Void) async -> CerebroResult {
-        let after = await status()
+        var after = await status()
+        // A Gateway installed a moment ago takes a few seconds to answer.
+        for _ in 0..<3 where after.configured && !after.running {
+            try? await Task.sleep(for: gatewayWait)
+            after = await status()
+        }
         onLine(after.model.map { "Modelo: \($0)" } ?? "Sin modelo")
         guard let model = after.model else {
             return CerebroResult(ok: false, message: "OpenClaw no tiene modelo después de configurarlo.", status: after)
+        }
+        guard after.running else {
+            return CerebroResult(ok: false, message: "Mónica usará \(model), pero el Gateway de OpenClaw no responde y no podrá contestarte. "
+                + "Comprueba con openclaw gateway status.", status: after)
         }
         let message = after.ready ? "Listo. Mónica piensa con \(model)."
             : "Mónica usará \(model), pero OpenClaw no ha podido comprobar el acceso todavía."

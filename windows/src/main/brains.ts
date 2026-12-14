@@ -288,6 +288,32 @@ export function modelIds(json: unknown, provider?: string): string[] {
   return ids;
 }
 
+/**
+ * Why OpenClaw could not install its Gateway service, in words for the user, or null when that is not
+ * what failed. Onboarding writes its config first and installs the service last, so this failure
+ * leaves OpenClaw configured with nothing running.
+ */
+export function serviceProblem(result: { stdout: string; stderr: string }): string | null {
+  const text = `${result.stderr}\n${result.stdout}`.replace(/\x1b\[[0-9;]*m/g, '');
+  const json = parseJsonTail<{ phase?: string }>(result.stdout);
+  if (json?.phase !== 'daemon-install' && !/service install failed|SERVICE_DEFINITION_/i.test(text)) return null;
+  // systemd refuses a unit folder others can write to; OpenClaw names the folder that is too open.
+  const unsafe = /\[unsafe-permissions\][^\n]*?"([^"\n]+)"/.exec(text);
+  if (unsafe) {
+    const dir = unsafe[1];
+    return (
+      `OpenClaw no instala su servicio porque otros usuarios pueden escribir en ${dir}. ` +
+      `Si esa carpeta es tuya, quítales el permiso con chmod go-w "${dir}" (sin -R ni sudo) y vuelve a pulsar el botón.`
+    );
+  }
+  const line = text
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => /service install failed|SERVICE_DEFINITION_/i.test(l));
+  const reason = line?.replace(/^.*?failed:\s*/i, '');
+  return `OpenClaw no ha podido instalar su servicio, el Gateway${reason ? `: ${reason}` : '.'}`;
+}
+
 /** What `openclaw gateway status --json` says about the local setup. */
 export function gatewayState(json: unknown): { configured: boolean; running: boolean; service: boolean } {
   const g = json as { config?: { cli?: { exists?: boolean } }; rpc?: { ok?: boolean }; service?: { loaded?: boolean } } | null;
