@@ -1,17 +1,78 @@
 # VOLM Voice para Windows
 
-Mónica en Windows. Es una app de Electron escrita en TypeScript que reproduce la versión de macOS:
+Mónica en Windows. Dices «Mónica», le hablas en español y te contesta con voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
 
-- `src/core`: la lógica sin interfaz, portada de `Sources/VOLMVoiceCore`. Incluye la máquina de estados de la conversación, la palabra de activación, las intenciones («para», «gracias»), el filtro de eco, el troceo en frases, las tarjetas `[[tarjeta: …]]` y el protocolo ACP de OpenClaw. No depende de Electron.
-- `test/core`: los tests de la versión de macOS, portados a Vitest, más algunos nuevos.
+Todo el audio se procesa en tu PC: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
+
+## Requisitos
+
+- Windows 10 (1809) o Windows 11, de 64 bits.
+- **OpenClaw**, de una de estas dos formas:
+  - Instalado en Windows, con `openclaw` en el PATH (por ejemplo, con `npm install -g openclaw`).
+  - Instalado dentro de **WSL**. Mónica lo encuentra sola si `openclaw` está en el PATH de tu shell de Linux.
+
+  Comprueba que `openclaw acp` funciona en la terminal.
+- Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
+- Unos 200 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`.
+
+## Uso
+
+- «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.
+- Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
+- «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
+- Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, reconectar con OpenClaw, ajustes y registro.
+- Abrir la app otra vez desde el menú Inicio también la pone a escuchar.
+
+## Configuración
+
+`%APPDATA%\VOLM Voice\config.json` se crea en el primer arranque. Tiene los mismos campos que en el Mac, más estos:
+
+| Campo | Para qué |
+| --- | --- |
+| `voice` | Voz de Mónica: `sharvard-f` (por defecto), `sharvard-m`, `davefx`, `miro`, `claude-mx`, `daniela-ar`. La nueva voz se descarga sola. |
+| `voiceSpeed` | Velocidad de la voz (`1` normal, `1.1` algo más rápida). |
+| `pushToTalkKey` | Tecla que mantienes para hablar: `rctrl` (por defecto), `ralt`, `f8`…`f13`, `scrolllock`, `pause`, `insert`. |
+| `microphone` | Parte del nombre del micrófono si no quieres el predeterminado. |
+| `openclawCommand` | Comando completo de OpenClaw si no lo encuentra solo, como `["C:\\herramientas\\openclaw.cmd"]` o `["wsl.exe", "-e", "openclaw"]`. |
+| `openclawArgs` | Argumentos extra para `openclaw acp`, por ejemplo `["--url", "wss://…", "--token-file", "C:\\…"]` para usar el Gateway de otro equipo. |
+
+### Enlaces
+
+Igual que en el Mac: `volm-voice://listen`, `volm-voice://stop`, `volm-voice://ask?key=<urlKey>&q=<pregunta>` y `volm-voice://say?key=<urlKey>&text=<texto>`.
+
+## Modelos y licencias
+
+| Modelo | Licencia |
+| --- | --- |
+| Reconocimiento: Kroko, español (streaming zipformer) | CC-BY-SA |
+| Voz `sharvard-f` / `sharvard-m` | CC BY 3.0 |
+| Voz `davefx` | CC0 |
+| Voz `miro` | CC BY-NC-SA 4.0 (solo uso no comercial) |
+| Voz `claude-mx` | Apache-2.0 |
+| Voz `daniela-ar` | CC BY-SA 4.0 |
+
+Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), el motor que los ejecuta. No forman parte de este repositorio.
+
+## Cómo funciona
+
+- `src/core`: la lógica sin interfaz, portada de `Sources/VOLMVoiceCore`. Incluye la conversación, la palabra de activación, las intenciones, el filtro de eco, el troceo en frases, las tarjetas y el protocolo ACP.
+- `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos.
+- `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Piper.
+- `src/renderer/audio`: una ventana oculta que captura el micrófono y reproduce la voz con el mismo audio de Chromium. Así el cancelador de eco sabe qué quitar.
+
+Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`.
 
 ## Desarrollo
 
-Necesitas Node.js 22 o posterior.
+Necesitas Node.js 22 o posterior. Todo funciona también en macOS y Linux. En el Mac, la app usa su propio perfil (`VOLM Voice (Electron)`) y nunca toca el de la app nativa.
 
 ```bash
 cd windows
 npm install
-npm test
+npm run models      # descarga los modelos en windows/models (para tests y e2e)
+npm test            # tests unitarios
 npm run typecheck
+npm run e2e         # la app entera con un micrófono y un OpenClaw falsos
+npm start           # la app de verdad
+npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
 ```
