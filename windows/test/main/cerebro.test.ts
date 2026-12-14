@@ -63,6 +63,7 @@ describe('cerebro with a fresh OpenClaw', () => {
 
   it('uses the model the user chose', async () => {
     const result = await cerebro().apply({ brain: 'gemini', key: 'AIza', model: 'google/gemini-4-argon', acceptRisk: true }, () => {});
+    expect(result.ok, result.message).toBe(true);
     expect(result.status?.model).toBe('google/gemini-4-argon');
   });
 

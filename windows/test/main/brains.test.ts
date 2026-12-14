@@ -109,3 +109,21 @@ describe('openclaw commands', () => {
     expect(terminalCommands('linux', 'openclaw onboard').length).toBeGreaterThan(2);
   });
 });
+
+describe('openclaw output', () => {
+  it('keeps real messages and drops JSON fragments', async () => {
+    const { readable, failure } = await import('../../src/main/cerebro');
+    expect(readable('[openclaw] Reason: something')).toBe(true);
+    expect(readable('Updated config: ~/.openclaw/openclaw.json')).toBe(true);
+    expect(readable('{')).toBe(false);
+    expect(readable('"ok": true,')).toBe(false);
+    expect(readable('[')).toBe(false);
+    expect(readable('],')).toBe(false);
+    expect(readable('[{"id": 1}]')).toBe(false);
+    expect(readable('[sqlite/transaction] slow')).toBe(false);
+    const stderr = '[openclaw] Reason: No credentials were written.\n[openclaw] Debug: set OPENCLAW_DEBUG=1\n[openclaw] Try: openclaw doctor';
+    expect(failure('No se pudo guardar la clave', { code: 1, stdout: '', stderr })).toBe('No se pudo guardar la clave: No credentials were written.');
+    expect(failure('Falló', { code: 1, stdout: '{\n"ok": false\n}', stderr: 'boom\n[openclaw] Help: openclaw --help' })).toBe('Falló: boom');
+    expect(failure('Falló', { code: 1, stdout: '', stderr: '' })).toBe('Falló.');
+  });
+});

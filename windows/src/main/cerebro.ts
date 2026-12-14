@@ -236,23 +236,31 @@ export class Cerebro {
   }
 }
 
+/** JSON fragments, which OpenClaw prints as command summaries; real messages like "[openclaw] …" are kept. */
+export function isJsonish(line: string): boolean {
+  return /^([{}"]|\[\s*$|\]\s*,?$|\[\s*[{"])/.test(line);
+}
+
 /** Progress lines worth showing: not the JSON summaries or OpenClaw's internal diagnostics. */
-function readable(line: string): boolean {
-  return !/^[[\]{}"]/.test(line) && !/sqlite/i.test(line);
+export function readable(line: string): boolean {
+  return line.length > 0 && !isJsonish(line) && !/sqlite/i.test(line);
 }
 
 function redact(args: string[]): string[] {
   return args.map((a, i) => (/^--.*(key|token|password)$/i.test(args[i - 1] ?? '') ? '***' : a));
 }
 
-/** A short, readable reason from a failed command: its last meaningful lines. */
-function failure(title: string, result: CliResult): string {
+/** A short, readable reason from a failed command: OpenClaw's "Reason:" line, else its last lines. */
+export function failure(title: string, result: CliResult): string {
   const lines = `${result.stderr}\n${result.stdout}`
     .split('\n')
     .map((l) => l.replace(/\x1b\[[0-9;]*m/g, '').trim())
-    .filter((l) => l && !/^[[{]/.test(l) && !/sqlite/i.test(l));
-  const reason = lines.slice(-3).join(' · ');
-  return reason ? `${title}: ${reason}` : `${title}.`;
+    .filter(readable)
+    .map((l) => l.replace(/^\[openclaw\]\s*/, ''));
+  const reason = lines.find((l) => l.startsWith('Reason:'));
+  if (reason) return `${title}: ${reason.slice('Reason:'.length).trim()}`;
+  const tail = lines.filter((l) => !/^(Debug|Try|Help):/.test(l)).slice(-3);
+  return tail.length ? `${title}: ${tail.join(' · ')}` : `${title}.`;
 }
 
 export type { Brain };

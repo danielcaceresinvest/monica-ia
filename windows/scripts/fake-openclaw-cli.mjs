@@ -26,7 +26,13 @@ const args = process.argv.slice(2);
 const has = (flag) => args.includes(flag);
 const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 const out = (object) => process.stdout.write(`[fake] some log line first\n${JSON.stringify(object, null, 2)}\n`);
-const save = () => file && fs.writeFileSync(file, JSON.stringify(state, null, 2));
+// Atomic, because status checks run several of these at once and must never read a half-written file.
+const save = () => {
+  if (!file) return;
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+  fs.renameSync(tmp, file);
+};
 const readStdin = () =>
   new Promise((resolve) => {
     let data = '';
