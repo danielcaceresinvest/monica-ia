@@ -11,6 +11,9 @@
 //   anything else: repeats what it heard
 import readline from 'node:readline';
 
+// Anything but `acp` is the command-line side (status, onboard, models …).
+if (process.argv[2] !== 'acp') await import('./fake-openclaw-cli.mjs');
+
 const delay = Number(process.env.FAKE_OPENCLAW_DELAY ?? 20);
 const sessionId = 'fake-session';
 let pending = null; // { id, cancelled }

@@ -8,6 +8,7 @@ const bridge: SettingsBridge = {
   setLaunchAtLogin: (on) => ipcRenderer.send(C.setLaunchAtLogin, on),
   open: (what) => ipcRenderer.send(C.open, what),
   copyKey: () => ipcRenderer.send(C.copyKey),
+  openCerebro: () => ipcRenderer.send(C.cerebro),
   onChanged: (callback) => ipcRenderer.on(C.changed, (_e, snapshot) => callback(snapshot)),
 };
 

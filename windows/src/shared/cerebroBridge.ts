@@ -1,0 +1,61 @@
+import type { Brain } from '../main/brains';
+
+/** Where OpenClaw and Mónica's brain stand. */
+export interface CerebroStatus {
+  /** `openclaw` is installed and Mónica found it. */
+  found: boolean;
+  /** How it was found, for the user (a path, or "WSL: …"). */
+  label?: string;
+  version?: string;
+  /** OpenClaw has its first setup (openclaw.json exists). */
+  configured: boolean;
+  /** The Gateway answers. */
+  running: boolean;
+  /** The default model, as `provider/model`. */
+  model: string | null;
+  /** The brain that model belongs to. */
+  brain: string | null;
+  /** OpenClaw checked that the model's credentials work. */
+  ready: boolean;
+  /** Providers that already have credentials. */
+  providers: string[];
+}
+
+export interface ApplyRequest {
+  brain: string;
+  /** API key for `key` brains; empty keeps the saved one. */
+  key?: string;
+  /** A specific model; otherwise the brain's suggestion. */
+  model?: string;
+  /** The user accepted OpenClaw's warning that its agent can act on this computer. */
+  acceptRisk?: boolean;
+}
+
+export interface ApplyResult {
+  ok: boolean;
+  message: string;
+  status?: CerebroStatus;
+}
+
+/** What the brain page exposes as `window.volm`. */
+export interface CerebroBridge {
+  load(): Promise<{ status: CerebroStatus; brains: Brain[]; platform: NodeJS.Platform }>;
+  refresh(): Promise<CerebroStatus>;
+  install(): Promise<ApplyResult>;
+  models(brain: string): Promise<string[]>;
+  apply(request: ApplyRequest): Promise<ApplyResult>;
+  terminal(what: { brain?: string; wizard?: boolean }): Promise<ApplyResult>;
+  openUrl(url: string): void;
+  onLine(callback: (line: string) => void): void;
+}
+
+export const CEREBRO_CHANNELS = {
+  load: 'cerebro:load',
+  refresh: 'cerebro:refresh',
+  install: 'cerebro:install',
+  models: 'cerebro:models',
+  apply: 'cerebro:apply',
+  terminal: 'cerebro:terminal',
+  openUrl: 'cerebro:open-url',
+  line: 'cerebro:line',
+} as const;

@@ -1,6 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn as nodeSpawn, spawnSync } from 'node:child_process';
 import { ACPCodec, type ACPInbound, type ACPUpdate, type JSONObject } from '../core';
-import { type OpenClawLaunch, cmdQuote } from './openclawLocate';
+import { invocation } from './openclawCli';
+import type { OpenClawLaunch } from './openclawLocate';
 
 export interface BridgeOptions {
   sessionKey: string;
@@ -119,16 +120,7 @@ export class OpenClawBridge {
     }
 
     const acpArgs = ['acp', '--session', this.options.sessionKey, '--no-prefix-cwd', ...(this.options.extraArgs ?? [])];
-    let command = launch.command;
-    let args = [...launch.prefix, ...acpArgs];
-    let verbatim = false;
-    if (launch.viaCmd) {
-      // Node refuses to spawn .cmd shims directly; cmd.exe runs them, with every argument quoted.
-      const line = [launch.command, ...args].map(cmdQuote).join(' ');
-      command = process.env.ComSpec ?? 'cmd.exe';
-      args = ['/d', '/s', '/c', `"${line}"`];
-      verbatim = true;
-    }
+    const { command, args, verbatim } = invocation(launch, acpArgs);
 
     let child: ChildProcessWithoutNullStreams;
     try {

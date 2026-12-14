@@ -20,6 +20,7 @@ export interface TrayActions {
   toggleStage(): void;
   reconnect(): void;
   openSettings(): void;
+  openCerebro(): void;
   openLog(): void;
   quit(): void;
 }
@@ -71,6 +72,7 @@ export class TrayMenu {
       { label: 'Modo clase (pantalla grande)', type: 'checkbox', checked: state.stageOpen, click: () => a.toggleStage() },
       { type: 'separator' },
       { label: 'Reconectar con OpenClaw', click: () => a.reconnect() },
+      { label: 'Cerebro de Mónica…', click: () => a.openCerebro() },
       { label: 'Ajustes…', click: () => a.openSettings() },
       { label: 'Ver registro', click: () => a.openLog() },
       { type: 'separator' },

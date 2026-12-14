@@ -23,6 +23,7 @@ import { parseLink } from './links';
 import type { Log } from './log';
 import { ModelManager, extractInWorker, findRecognizer, findVoice, modelDir } from './models';
 import { OpenClawBridge } from './openclawBridge';
+import { Cerebro } from './cerebro';
 import { locateOpenClaw } from './openclawLocate';
 import { PushToTalk, pttKey } from './pushToTalk';
 import { type Settings, SettingsStore, StateStore } from './settings';
@@ -62,7 +63,9 @@ export class AppModel implements ConversationEffects {
   /** Called after a preference changes. */
   onPrefs: () => void = () => {};
   /** Set by the interface layer; until then the tray falls back to simpler actions. */
-  ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void } | null = null;
+  ui: { toggleStage(): void; stageOpen(): boolean; openSettings(): void; openCerebro(): void } | null = null;
+  /** Installs OpenClaw and picks the model Mónica thinks with. */
+  readonly cerebro: Cerebro;
 
   private readonly state: StateStore;
   private readonly models: ModelManager;
@@ -82,6 +85,7 @@ export class AppModel implements ConversationEffects {
   private pendingAnnouncements: string[] = [];
   private notices = new Map<string, string>();
   private quitting = false;
+  private setupTimer: NodeJS.Timeout | null = null;
   /** Minutes before the next model download attempt; doubles after each failure. */
   private retryMinutes = { asr: 1, tts: 1 };
 
@@ -97,15 +101,9 @@ export class AppModel implements ConversationEffects {
       sessionKey: this.prefs.sessionKey,
       extraArgs: this.prefs.openclawArgs,
       log: logger.write,
-      locate: () =>
-        locateOpenClaw(process.env.VOLM_OPENCLAW ? JSON.parse(process.env.VOLM_OPENCLAW) : this.prefs.openclawCommand, {
-          platform: process.platform,
-          env: process.env,
-          home: app.getPath('home'),
-          exists: (f) => fs.existsSync(f),
-          run: runForOutput,
-        }),
+      locate: () => this.locate(),
     });
+    this.cerebro = new Cerebro({ locate: () => this.locate(), log: logger.write });
     this.engine = new EngineHost(path.join(paths.out, 'engine.js'), logger.write);
     this.speech = new SpeechOut(
       this.engine,
@@ -163,6 +161,7 @@ export class AppModel implements ConversationEffects {
       toggleStage: () => this.ui?.toggleStage(),
       reconnect: () => this.bridge.restart(),
       openSettings: () => (this.ui ? this.ui.openSettings() : void shell.openPath(this.store.file)),
+      openCerebro: () => this.ui?.openCerebro(),
       openLog: () => void shell.openPath(this.logger.file),
       quit: () => app.quit(),
     });
@@ -173,6 +172,7 @@ export class AppModel implements ConversationEffects {
     void this.loadModels();
     this.createAudioWindow();
     this.bridge.start();
+    this.setupTimer = setTimeout(() => void this.offerSetup(), 8000);
     this.ticker = setInterval(() => this.controller.tick(now()), 100);
     this.briefingTimer = setInterval(() => this.checkBriefing(), 30_000);
     this.updateHotkey();
@@ -182,6 +182,7 @@ export class AppModel implements ConversationEffects {
     this.quitting = true;
     if (this.ticker) clearInterval(this.ticker);
     if (this.briefingTimer) clearInterval(this.briefingTimer);
+    if (this.setupTimer) clearTimeout(this.setupTimer);
     // Late events from the bridge, the engine or the audio window must not touch what is going away.
     this.controller.effects = null;
     this.bridge.onDown = this.bridge.onUp = () => {};
@@ -244,6 +245,38 @@ export class AppModel implements ConversationEffects {
     config.endOfUtteranceSilence = this.prefs.endOfUtteranceSilence;
     this.controller.config = config;
     this.controller.wake = new WakeDetector(this.prefs.wakeWords);
+  }
+
+  // MARK: - OpenClaw
+
+  /** Finds `openclaw` for the bridge and for the brain setup: the configured command, else a search. */
+  private locate() {
+    return locateOpenClaw(process.env.VOLM_OPENCLAW ? JSON.parse(process.env.VOLM_OPENCLAW) : this.prefs.openclawCommand, {
+      platform: process.platform,
+      env: process.env,
+      home: app.getPath('home'),
+      exists: (f) => fs.existsSync(f),
+      run: runForOutput,
+    });
+  }
+
+  /**
+   * A few seconds after starting, if Mónica still cannot reach OpenClaw, opens the brain setup when
+   * OpenClaw is missing, not set up or without a model. A working OpenClaw that is only slow is left alone.
+   */
+  private async offerSetup(): Promise<void> {
+    this.setupTimer = null;
+    if (this.quitting || this.bridge.isUp || process.env.VOLM_OPENCLAW) return;
+    const status = await this.cerebro.status();
+    this.logger.write(`openclaw setup: found=${status.found} configured=${status.configured} model=${status.model ?? '-'} ready=${status.ready}`);
+    if (!status.found) this.setNotice('openclaw', 'Falta OpenClaw: elige un cerebro para Mónica');
+    if (!this.quitting && !this.bridge.isUp && (!status.found || !status.configured || !status.model)) this.ui?.openCerebro();
+  }
+
+  /** The brain changed: reconnect so the next question goes to the new model. */
+  brainChanged(): void {
+    this.setNotice('openclaw', null);
+    this.bridge.restart();
   }
 
   // MARK: - Models and engine
@@ -448,6 +481,7 @@ export class AppModel implements ConversationEffects {
       toggleStage: () => this.ui?.toggleStage(),
       reconnect: () => {},
       openSettings: () => this.ui?.openSettings(),
+      openCerebro: () => this.ui?.openCerebro(),
       openLog: () => void shell.openPath(this.logger.file),
       quit: () => app.quit(),
     });

@@ -1,0 +1,103 @@
+// The command-line side of the fake OpenClaw: just enough of `openclaw --version`, `gateway status`,
+// `onboard` and `models …` to drive the brain setup in tests and with `npm run start:fake`.
+//
+// State lives in the JSON file named by FAKE_OPENCLAW_STATE (a fresh, unconfigured OpenClaw when the
+// file does not exist yet). Without that variable it acts as a configured OpenClaw on a fake model.
+// FAKE_OLLAMA=1 pretends a local Ollama server with one model is running.
+import fs from 'node:fs';
+
+const file = process.env.FAKE_OPENCLAW_STATE;
+const state = file
+  ? fs.existsSync(file)
+    ? JSON.parse(fs.readFileSync(file, 'utf8'))
+    : { configured: false, model: null, providers: [], calls: [] }
+  : { configured: true, model: 'fake/eco', providers: ['fake'], calls: [] };
+
+const CATALOG = {
+  groq: ['groq/openai/gpt-oss-120b', 'groq/openai/gpt-oss-20b', 'groq/qwen/qwen3.6-27b'],
+  google: ['google/gemini-4-argon', 'google/gemini-3.8-flash'],
+  anthropic: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5'],
+  openai: ['openai/gpt-6-astra', 'openai/gpt-5.6-luna'],
+  openrouter: ['openrouter/auto', 'openrouter/z-ai/glm-5.3:free', 'openrouter/google/gemma-4-31b-it:free'],
+  ollama: ['ollama/gemma4:e4b'],
+};
+
+const args = process.argv.slice(2);
+const has = (flag) => args.includes(flag);
+const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+const out = (object) => process.stdout.write(`[fake] some log line first\n${JSON.stringify(object, null, 2)}\n`);
+// Atomic, because status checks run several of these at once and must never read a half-written file.
+const save = () => {
+  if (!file) return;
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(state, null, 2));
+  fs.renameSync(tmp, file);
+};
+const readStdin = () =>
+  new Promise((resolve) => {
+    let data = '';
+    process.stdin.on('data', (d) => (data += d));
+    process.stdin.on('end', () => resolve(data.trim()));
+  });
+
+state.calls = [...(state.calls ?? []), args.filter((a, i) => !/^--.*key$/i.test(args[i - 1] ?? '')).join(' ')];
+let code = 0;
+const [first, second, third] = args;
+
+if (first === '--version') {
+  process.stdout.write('OpenClaw 2026.0.0-fake\n');
+} else if (first === 'gateway' && second === 'status') {
+  out({ config: { cli: { path: '/fake/openclaw.json', exists: state.configured } }, rpc: { ok: state.configured }, service: { loaded: state.configured } });
+} else if (first === 'onboard') {
+  if (!has('--accept-risk')) {
+    process.stderr.write('Non-interactive onboarding requires --accept-risk\n');
+    code = 1;
+  } else if (value('--auth-choice') === 'ollama') {
+    if (process.env.FAKE_OLLAMA !== '1') {
+      process.stderr.write('Ollama is not reachable at http://127.0.0.1:11434\n');
+      code = 1;
+    } else {
+      state.configured = true;
+      state.model = `ollama/${value('--custom-model-id') ?? 'gemma4:e4b'}`;
+      state.providers = [...new Set([...state.providers, 'ollama'])];
+      out({ ok: true, authChoice: 'ollama' });
+    }
+  } else {
+    state.configured = true;
+    out({ ok: true, mode: 'local', authChoice: value('--auth-choice'), installDaemon: has('--install-daemon') });
+  }
+} else if (first === 'models' && second === 'status') {
+  const usable = state.model && (state.providers.includes(state.model.split('/')[0]) || state.model.startsWith('fake/'));
+  if (has('--check')) code = usable ? 0 : 1;
+  else out({ configPath: '/fake/openclaw.json', resolvedDefault: state.model, auth: { providers: state.providers.map((provider) => ({ provider })) } });
+} else if (first === 'models' && second === 'list') {
+  const provider = value('--provider');
+  const models = state.providers.includes(provider) ? (CATALOG[provider] ?? []) : [];
+  out({ count: models.length, models: models.map((key) => ({ key, name: key })) });
+} else if (first === 'models' && second === 'set') {
+  state.model = third;
+  process.stdout.write(`Default model: ${third}\n`);
+} else if (first === 'models' && second === 'auth' && third === 'paste-api-key') {
+  const key = await readStdin();
+  if (!key) {
+    process.stderr.write('No API key provided\n');
+    code = 1;
+  } else {
+    state.providers = [...new Set([...state.providers, value('--provider')])];
+    state.lastKey = key;
+  }
+} else if (first === 'models' && second === 'scan') {
+  if (!state.providers.includes('openrouter')) {
+    process.stderr.write('OpenRouter API key required for probes\n');
+    code = 1;
+  } else {
+    if (has('--set-default')) state.model = 'openrouter/z-ai/glm-5.3:free';
+    out([{ id: 'z-ai/glm-5.3:free', tools: true }]);
+  }
+} else {
+  process.stderr.write(`fake openclaw: unknown command ${args.join(' ')}\n`);
+  code = 2;
+}
+
+save();
+process.exit(code);
