@@ -26,11 +26,6 @@ export interface RunOptions {
   env?: Record<string, string>;
   /** Stops the program. */
   signal?: AbortSignal;
-  /**
-   * Keeps standard input open, and empty, until the program exits: a sign-in in a hidden terminal
-   * must never see an end of input, which it would take as Ctrl-D.
-   */
-  holdStdin?: boolean;
 }
 
 export type Runner = (command: string, args: string[], verbatim: boolean, options: RunOptions) => Promise<CliResult>;
@@ -54,7 +49,7 @@ export const spawnRunner: Runner = (command, args, verbatim, options) =>
       child = spawn(command, args, {
         windowsHide: true,
         windowsVerbatimArguments: verbatim,
-        stdio: [options.input === undefined && !options.holdStdin ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
         env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', ...options.env },
       });
     } catch (error) {
@@ -93,8 +88,6 @@ export const spawnRunner: Runner = (command, args, verbatim, options) =>
       stderr += String(error);
       done(-1);
     });
-    // Helpers the program started may still hold its stdin; ending it lets them go too.
-    child.on('exit', () => child.stdin?.end());
     child.on('close', (code) => done(code ?? -1));
     child.stdin?.on('error', () => {});
     if (options.input !== undefined) child.stdin?.end(options.input);

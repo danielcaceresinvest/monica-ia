@@ -230,4 +230,27 @@ describe('conversation', () => {
     h.playAll();
     expect(h.controller.state).toBe('followUp');
   });
+
+  it('a turn that ends with nothing to say is not silence: the model failed', () => {
+    const h = new Harness();
+    h.say('Mónica, ¿qué hay en mi agenda?');
+    h.silence(2);
+    h.controller.agentFinished('end_turn', h.t);
+    expect(h.fx.spoken).toHaveLength(1);
+    expect(h.fx.spoken[0]).toMatch(/^No me ha llegado respuesta/);
+    h.playAll();
+    expect(h.controller.state).toBe('followUp');
+  });
+
+  it('stays quiet when the empty turn was cancelled or left a card', () => {
+    for (const [chunk, reason] of [['', 'cancelled'], ['[[tarjeta: nota | Lista de la compra | Pan y leche]]', 'end_turn']]) {
+      const h = new Harness();
+      h.say('Mónica, ¿qué hay en mi agenda?');
+      h.silence(2);
+      if (chunk) h.controller.agentChunk(chunk);
+      h.controller.agentFinished(reason, h.t);
+      expect(h.fx.spoken, reason).toEqual([]);
+      expect(h.controller.state, reason).toBe('idle');
+    }
+  });
 });

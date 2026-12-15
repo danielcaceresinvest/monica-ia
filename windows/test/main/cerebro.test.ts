@@ -12,6 +12,11 @@ vi.setConfig({ testTimeout: 60_000 });
 const fake = path.join(__dirname, '..', '..', 'scripts', 'fake-openclaw.mjs');
 const launch: OpenClawLaunch = { command: process.execPath, prefix: [fake], sessionCwd: os.tmpdir(), viaCmd: false, label: 'fake' };
 
+const BEST = 'openrouter/nvidia/nemotron-3.5-super-vl:free';
+const SECOND = 'openrouter/meta/muse-ember-1.1:free';
+/** The models Mónica asked a question to, in order. */
+const asked = (s: { calls: string[] }) => s.calls.filter((c) => c.startsWith('infer ')).map((c) => /--model (\S+)/.exec(c)![1]);
+
 let dir: string;
 let stateFile: string;
 const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
@@ -19,12 +24,9 @@ const lines: string[] = [];
 const cerebro = (found = true) =>
   new Cerebro({ locate: async () => (found ? launch : null), log: () => {}, platform: 'linux', detach: async () => true, gatewayWaitMs: 0 });
 
-const fakeClaude = path.join(__dirname, '..', '..', 'scripts', 'fake-claude.mjs');
-const claudeLaunch: OpenClawLaunch = { command: process.execPath, prefix: [fakeClaude], sessionCwd: os.tmpdir(), viaCmd: false, label: 'fake claude' };
-
-/** A Cerebro whose sign-ins run for real on this system: a hidden terminal through `script`. */
+/** A Cerebro with a browser and an OpenRouter to sign in to. */
 const signingIn = (extra: Partial<CerebroOptions> = {}) =>
-  new Cerebro({ locate: async () => launch, log: () => {}, locateClaude: async () => claudeLaunch, gatewayWaitMs: 0, ...extra });
+  new Cerebro({ locate: async () => launch, log: () => {}, gatewayWaitMs: 0, ...extra });
 
 /**
  * Plays the browser and OpenRouter: «signs in» by calling the callback with a code, and swaps that code
@@ -58,7 +60,6 @@ beforeEach(() => {
   stateFile = path.join(dir, 'state.json');
   process.env.FAKE_OPENCLAW_STATE = stateFile;
   delete process.env.FAKE_OLLAMA;
-  delete process.env.FAKE_LOGIN;
   lines.length = 0;
 });
 
@@ -104,7 +105,7 @@ describe('cerebro with a fresh OpenClaw', () => {
     expect(result.status?.model).toBe('google/gemini-4-argon');
   });
 
-  it('signs in to OpenRouter in the browser, stores the key it issues and keeps the best free model', async () => {
+  it('signs in to OpenRouter in the browser, stores the key it issues and keeps the first free model that answers', async () => {
     const router = fakeOpenRouter();
     const urls: string[] = [];
     const result = await signingIn({ openUrl: router.openUrl, fetch: router.fetch }).apply(
@@ -112,13 +113,45 @@ describe('cerebro with a fresh OpenClaw', () => {
       { line: (l) => lines.push(l), url: (u) => urls.push(u) },
     );
     expect(result.ok, result.message).toBe(true);
-    expect(result.status).toMatchObject({ model: 'openrouter/z-ai/glm-5.3:free', brain: 'openrouter-free' });
+    expect(result.status).toMatchObject({ model: BEST, brain: 'openrouter-free', ready: true });
     expect(router.opened[0]).toMatch(/^https:\/\/openrouter\.ai\/auth\?callback_url=http%3A%2F%2F127\.0\.0\.1%3A\d+/);
     expect(urls).toEqual(router.opened);
     const s = state();
     expect(s.lastKey).toBe('sk-or-v1-fake');
     expect(s.calls.join('\n')).not.toContain('sk-or-v1-fake');
-    expect(s.calls).toContainEqual(expect.stringMatching(/^models scan .*--set-default/));
+    // One question is enough: the free plan has 50 requests a day, and a scan would spend a good part.
+    expect(asked(s)).toEqual([BEST]);
+    expect(s.calls.some((c: string) => c.startsWith('models scan'))).toBe(false);
+    expect(s.fallbacks).toEqual([SECOND, 'openrouter/free']);
+  });
+
+  it('moves on to the next free model when one is down', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: null, providers: ['openrouter'], calls: [], down: [BEST], fallbacks: ['anthropic/claude-opus-5'] }));
+    const result = await signingIn().apply({ brain: 'openrouter-free' }, (l) => lines.push(l));
+    expect(result.ok, result.message).toBe(true);
+    expect(result.status?.model).toBe(SECOND);
+    expect(asked(state())).toEqual([BEST, SECOND]);
+    // The paid model that was there as a fallback is gone.
+    expect(state().fallbacks).toEqual([BEST, 'openrouter/free']);
+  });
+
+  it('says so when the free requests of the day are used up', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: 'groq/openai/gpt-oss-20b', providers: ['openrouter', 'groq'], calls: [], limited: true }));
+    const result = await signingIn().apply({ brain: 'openrouter-free' }, () => {});
+    expect(result.ok).toBe(false);
+    expect(result.message).toMatch(/50 peticiones al día/);
+    // The brain that worked stays.
+    expect(state().model).toBe('groq/openai/gpt-oss-20b');
+  });
+
+  it('signs in again when the saved access no longer works', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: null, providers: ['openrouter'], calls: [], lastKey: 'old', staleKey: 'old' }));
+    const router = fakeOpenRouter();
+    const result = await signingIn({ openUrl: router.openUrl, fetch: router.fetch }).apply({ brain: 'openrouter-free' }, () => {});
+    expect(result.ok, result.message).toBe(true);
+    expect(router.opened).toHaveLength(1);
+    expect(state().lastKey).toBe('sk-or-v1-fake');
+    expect(asked(state())).toEqual([BEST, BEST]);
   });
 
   it('stops when OpenRouter comes back with something else', async () => {
@@ -137,53 +170,6 @@ describe('cerebro with a fresh OpenClaw', () => {
     expect(await pending).toEqual({ ok: false, message: 'Cancelado.' });
   });
 
-  it('signs in to ChatGPT through OpenClaw in a hidden terminal', async () => {
-    const urls: string[] = [];
-    const result = await signingIn().apply({ brain: 'chatgpt-plan', acceptRisk: true }, { line: (l) => lines.push(l), url: (u) => urls.push(u) });
-    expect(result.ok, result.message).toBe(true);
-    expect(result.status).toMatchObject({ model: 'openai/gpt-6-astra', brain: 'chatgpt-plan', ready: true });
-    expect(state().calls).toContainEqual('models auth login --provider openai --set-default');
-    // Colours and box drawing are gone; the sign-in page is offered again.
-    expect(lines).toContain('Browser will open for OpenAI authentication.');
-    expect(urls).toEqual(['https://auth.openai.com/oauth/authorize?client=fake']);
-  });
-
-  it('cancels a ChatGPT sign-in that never comes back', async () => {
-    process.env.FAKE_LOGIN = 'hang';
-    try {
-      const c = signingIn();
-      const pending = c.apply({ brain: 'chatgpt-plan', acceptRisk: true }, (l) => lines.push(l));
-      await vi.waitFor(() => expect(lines).toContain('Browser will open for OpenAI authentication.'), { timeout: 30_000 });
-      c.cancel();
-      expect(await pending).toEqual({ ok: false, message: 'Cancelado.' });
-    } finally {
-      delete process.env.FAKE_LOGIN;
-    }
-  });
-
-  it('signs in to Claude Code and lets OpenClaw use the Claude plan from the first setup', async () => {
-    const result = await signingIn().apply({ brain: 'claude-plan', acceptRisk: true }, (l) => lines.push(l));
-    expect(result.ok, result.message).toBe(true);
-    expect(result.status).toMatchObject({ configured: true, model: 'anthropic/claude-opus-5-5', brain: 'claude-plan', ready: true });
-    const s = state();
-    expect(s.claudeCalls).toEqual(['auth status --json', 'auth login --claudeai', 'auth status --json']);
-    expect(s.calls).toContainEqual(expect.stringMatching(/^onboard .*--auth-choice anthropic-cli .*--install-daemon/));
-    expect(s.calls.some((c: string) => c.includes('--auth-choice skip'))).toBe(false);
-    expect(lines).toContain('Sesión iniciada en Claude.');
-  });
-
-  it('installs Claude Code first when it is missing', async () => {
-    const marker = path.join(dir, 'claude-installed');
-    const c = signingIn({
-      locateClaude: async () => (fs.existsSync(marker) ? claudeLaunch : null),
-      claudeInstaller: { command: process.execPath, args: ['-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, ''); console.log('Claude Code installed')`] },
-    });
-    const result = await c.apply({ brain: 'claude-plan', acceptRisk: true }, (l) => lines.push(l));
-    expect(result.ok, result.message).toBe(true);
-    expect(lines).toContain('Instalando Claude Code, el programa oficial de Anthropic…');
-    expect(lines).toContain('Claude Code installed');
-  });
-
   it('connects a local Ollama, and explains when it is not running', async () => {
     const off = await cerebro().apply({ brain: 'ollama' }, () => {});
     expect(off.ok).toBe(false);
@@ -192,12 +178,8 @@ describe('cerebro with a fresh OpenClaw', () => {
     const on = await cerebro().apply({ brain: 'ollama' }, () => {});
     expect(on.ok, on.message).toBe(true);
     expect(on.status?.model).toBe('ollama/gemma4:e4b');
-  });
-
-  it('asks to sign in first for other providers', async () => {
-    const result = await cerebro().apply({ brain: 'other', acceptRisk: true }, () => {});
-    expect(result.ok).toBe(false);
-    expect(result.message).toMatch(/sesión/);
+    // Nothing leaves the computer: no online model is left to step in.
+    expect(state().calls).toContain('models fallbacks clear');
   });
 
   // Issue #21: systemd refuses a unit folder others can write to.
@@ -250,44 +232,35 @@ describe('cerebro with a fresh OpenClaw', () => {
 
 describe('cerebro with a configured OpenClaw', () => {
   beforeEach(() => {
-    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: 'groq/openai/gpt-oss-20b', providers: ['groq', 'anthropic'], calls: [] }));
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: 'groq/openai/gpt-oss-20b', providers: ['groq', 'google'], calls: [] }));
   });
 
   it('switches model without onboarding again or a new key', async () => {
-    const result = await cerebro().apply({ brain: 'claude-key' }, () => {});
+    const result = await cerebro().apply({ brain: 'gemini' }, () => {});
     expect(result.ok, result.message).toBe(true);
-    expect(result.status?.model).toBe('anthropic/claude-sonnet-5-5');
+    expect(result.status?.model).toBe('google/gemini-3.8-flash');
     expect(state().calls.some((c: string) => c.startsWith('onboard'))).toBe(false);
   });
 
-  it('moves to the Claude plan when Claude Code is already signed in, keeping the Gateway service', async () => {
-    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: 'groq/openai/gpt-oss-20b', providers: ['groq'], claudeLoggedIn: true, calls: [] }));
-    const result = await signingIn().apply({ brain: 'claude-plan' }, () => {});
-    expect(result.ok, result.message).toBe(true);
-    expect(result.status).toMatchObject({ model: 'anthropic/claude-opus-5-5', brain: 'claude-plan' });
-    const s = state();
-    expect(s.claudeCalls).toEqual(['auth status --json']);
-    expect(s.calls).toContainEqual(expect.stringMatching(/^onboard .*--auth-choice anthropic-cli .*--skip-daemon/));
-  });
-
   it('needs a key for a provider without one', async () => {
-    const result = await cerebro().apply({ brain: 'openai-key' }, () => {});
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: null, providers: [], calls: [] }));
+    const result = await cerebro().apply({ brain: 'groq' }, () => {});
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/clave/);
   });
 
   it('lists the models of a provider that has credentials', async () => {
     expect(await cerebro().models('groq')).toContain('groq/openai/gpt-oss-120b');
-    expect(await cerebro().models('openai-key')).toEqual([]);
+    expect(await cerebro().models('no-existe')).toEqual([]);
   });
 
-  it('opens a terminal for signing in, and says what to run when none opens', async () => {
+  it('opens the OpenClaw assistant in a terminal, and says what to run when none opens', async () => {
     const opened: string[][] = [];
     const ok = new Cerebro({ locate: async () => launch, log: () => {}, platform: 'linux', detach: async (c, a) => (opened.push([c, ...a]), true) });
-    expect((await ok.openTerminal({ brain: 'chatgpt-plan' })).ok).toBe(true);
-    expect(opened[0].join(' ')).toContain('models auth login --provider openai');
+    expect((await ok.openTerminal()).ok).toBe(true);
+    expect(opened[0].join(' ')).toContain('onboard');
     const none = new Cerebro({ locate: async () => launch, log: () => {}, platform: 'linux', detach: async () => false });
-    const result = await none.openTerminal({ wizard: true });
+    const result = await none.openTerminal();
     expect(result.ok).toBe(false);
     expect(result.message).toContain('onboard');
   });

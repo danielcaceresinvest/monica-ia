@@ -238,7 +238,11 @@ export class ConversationController {
     this.agentDone = true;
     for (const sentence of this.splitter.flush()) this.queue(sentence);
     this.effects?.log(`agent finished: ${stopReason}, ${this.sentences.length} sentences`);
-    if (this.sentences.length === 0) {
+    if (this.sentences.length === 0 && stopReason !== 'cancelled' && !this.subtitles.card) {
+      // OpenClaw ends the turn like this, with nothing to say, when the model fails: out of free quota,
+      // an account that no longer works… Silence would look as if Mónica had not heard.
+      this.queue('No me ha llegado respuesta. Si usas un modelo gratis, puede que se haya acabado el cupo de hoy.');
+    } else if (this.sentences.length === 0) {
       this.enter('idle', t);
     } else if (this.sentencesFinished >= this.sentences.length) {
       this.finishTurn(t);

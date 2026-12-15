@@ -22,7 +22,7 @@
       </section>
 
       <section id="signin" hidden>
-        <h2>Inicia sesión y listo</h2>
+        <h2>Gratis: inicia sesión y listo</h2>
         <p class="hint">Entras con tu cuenta en el navegador, como en cualquier web. No hay que copiar ni pegar claves.</p>
         <label id="part-risk" class="risk">
           <input type="checkbox" id="risk" />
@@ -36,12 +36,9 @@
       </section>
 
       <details id="advanced" hidden>
-        <summary>Avanzado: claves API, Ollama y otros proveedores</summary>
+        <summary>Avanzado: Ollama, Groq y Gemini, también gratis</summary>
       <section id="choose">
-        <h2>Gratis</h2>
-        <div class="brains" data-group="free"></div>
-        <h2>De pago</h2>
-        <div class="brains" data-group="paid"></div>
+        <div id="brains" class="brains"></div>
       </section>
 
       <section id="detail" hidden>
@@ -61,11 +58,6 @@
 
         <div id="part-local" class="part">
           <p class="hint">Abre Ollama y descarga al menos un modelo. Si no lo tienes: <button type="button" id="get-ollama" class="link">descargar Ollama</button>.</p>
-        </div>
-
-        <div id="part-login" class="part">
-          <p class="hint">Se abre una terminal con el inicio de sesión de OpenClaw. Cuando termines, vuelve aquí y pulsa «Usar este cerebro».</p>
-          <button type="button" id="login">Iniciar sesión en una terminal</button>
         </div>
 
         <label id="part-model" class="row part"><span>Modelo</span><select id="model"><option value="">El recomendado</option></select></label>

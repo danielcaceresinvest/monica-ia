@@ -7,7 +7,7 @@ const bridge: CerebroBridge = {
   install: () => ipcRenderer.invoke(C.install),
   models: (brain) => ipcRenderer.invoke(C.models, brain),
   apply: (request) => ipcRenderer.invoke(C.apply, request),
-  terminal: (what) => ipcRenderer.invoke(C.terminal, what),
+  terminal: () => ipcRenderer.invoke(C.terminal),
   cancel: () => ipcRenderer.send(C.cancel),
   openUrl: (url) => ipcRenderer.send(C.openUrl, url),
   onLine: (callback) => ipcRenderer.on(C.line, (_e, line: string) => callback(line)),

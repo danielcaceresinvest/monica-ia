@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BRAINS,
-  SIGN_IN_BRAINS,
+  accountProblem,
   brainForModel,
-  claudeArgs,
   findBrain,
   gatewayState,
   modelIds,
@@ -11,20 +10,16 @@ import {
   onboardArgs,
   parseJsonTail,
   pickModel,
+  tryModelArgs,
 } from '../../src/main/brains';
 import { installerCommand, shellLine, terminalCommands } from '../../src/main/cerebro';
-import { claudeCandidates, claudeInstaller, claudeSignedIn, locateClaude } from '../../src/main/claudeCode';
-import { openRouterAuthorizeUrl, pkcePair, terminalLines, terminalRun, urlIn } from '../../src/main/signIn';
+import { openRouterAuthorizeUrl, pkcePair } from '../../src/main/signIn';
 
 describe('brain catalog', () => {
-  it('has unique ids, both groups and what each access needs', () => {
+  it('has unique ids and what each access needs', () => {
     expect(new Set(BRAINS.map((b) => b.id)).size).toBe(BRAINS.length);
-    expect(BRAINS.some((b) => b.group === 'free')).toBe(true);
-    expect(BRAINS.some((b) => b.group === 'paid')).toBe(true);
     for (const b of BRAINS) {
       if (b.access === 'key') expect(b.keyUrl, b.id).toMatch(/^https:\/\//);
-      // Featured brains sign in in the browser, with their own flow; the rest need a terminal command.
-      if (b.access === 'login' && !b.featured) expect(b.login?.length, b.id).toBeGreaterThan(0);
       if (b.featured) expect(b.button, b.id).toMatch(/^Entrar con /);
       if (b.access === 'local') expect(b.downloadUrl, b.id).toMatch(/^https:\/\//);
       for (const m of b.suggested) expect(m.startsWith(`${b.provider}/`), m).toBe(true);
@@ -32,20 +27,26 @@ describe('brain catalog', () => {
   });
 
   it('puts only sign-ins on the main screen: no keys there', () => {
-    expect(BRAINS.filter((b) => b.featured).map((b) => b.id).sort()).toEqual([...SIGN_IN_BRAINS].sort());
+    expect(BRAINS.filter((b) => b.featured).map((b) => b.id)).toEqual(['openrouter-free']);
     for (const b of BRAINS.filter((b) => b.featured)) {
       expect(b.access, b.id).toBe('login');
       expect(b.keyUrl, b.id).toBeUndefined();
     }
   });
 
+  it('only offers free brains, and only free OpenRouter models', () => {
+    for (const b of BRAINS) expect(b.cost, b.id).toMatch(/gratis/i);
+    for (const m of findBrain('openrouter-free')!.suggested) expect(m === 'openrouter/free' || m.endsWith(':free'), m).toBe(true);
+  });
+
   it('finds the brain of a model', () => {
     expect(brainForModel('groq/openai/gpt-oss-120b')?.id).toBe('groq');
     expect(brainForModel('openrouter/z-ai/glm-5.3:free')?.id).toBe('openrouter-free');
-    expect(brainForModel('openrouter/auto')?.id).toBe('other');
-    expect(brainForModel('anthropic/claude-opus-5')?.id).toBe('claude-key');
-    expect(brainForModel('anthropic/claude-opus-5', ['claude-cli'])?.id).toBe('claude-plan');
-    expect(brainForModel('openai/gpt-6-astra', ['openai'])?.id).toBe('chatgpt-plan');
+    expect(brainForModel('openrouter/free')?.id).toBe('openrouter-free');
+    // Paid models set up outside Mónica belong to no brain of hers.
+    expect(brainForModel('openrouter/auto')).toBeUndefined();
+    expect(brainForModel('anthropic/claude-opus-5')).toBeUndefined();
+    expect(brainForModel('openai/gpt-6-astra')).toBeUndefined();
     expect(brainForModel('ollama/gemma4:e4b')?.id).toBe('ollama');
     expect(brainForModel('mistral/large')).toBeUndefined();
     expect(brainForModel(null)).toBeUndefined();
@@ -56,8 +57,6 @@ describe('brain catalog', () => {
     expect(pickModel(groq, ['groq/a', 'groq/openai/gpt-oss-20b', 'groq/openai/gpt-oss-120b'])).toBe('groq/openai/gpt-oss-120b');
     expect(pickModel(groq, ['groq/a', 'groq/b'])).toBe('groq/a');
     expect(pickModel(groq, [])).toBeNull();
-    const free = findBrain('openrouter-free')!;
-    expect(pickModel(free, ['openrouter/auto', 'openrouter/x/y:free'])).toBe('openrouter/x/y:free');
   });
 });
 
@@ -162,10 +161,13 @@ describe('openclaw output', () => {
 });
 
 describe('signing in without keys', () => {
-  it('connects a Claude plan, with the first setup of OpenClaw only the first time', () => {
-    expect(claudeArgs(true)).toEqual(expect.arrayContaining(['--non-interactive', '--accept-risk', '--auth-choice', 'anthropic-cli', '--install-daemon']));
-    expect(claudeArgs(false)).toContain('--skip-daemon');
-    expect(claudeArgs(false)).not.toContain('--flow');
+  it('tries a model with one request, and tells the account from the model when it fails', () => {
+    expect(tryModelArgs('openrouter/free').join(' ')).toMatch(/^infer model run --local --model openrouter\/free --prompt /);
+    // What OpenClaw 2026.9.4 says for a key OpenRouter does not know.
+    const said = (reason: string) => accountProblem({ stdout: '', stderr: `No text output returned for provider "openrouter" model "x": ${reason}` });
+    expect(said('401 User not found..')).toBe('unauthorized');
+    expect(said('429 Rate limit exceeded')).toBe('limit');
+    expect(said('503 Provider returned error')).toBeNull();
   });
 
   it('builds a PKCE pair and the OpenRouter sign-in address', () => {
@@ -177,49 +179,5 @@ describe('signing in without keys', () => {
     expect(url.origin + url.pathname).toBe('https://openrouter.ai/auth');
     expect(url.searchParams.get('callback_url')).toBe('http://127.0.0.1:5000/openrouter?state=abc');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
-  });
-
-  it('runs a terminal sign-in hidden on macOS and Linux, in a console window on Windows', () => {
-    const mac = terminalRun('darwin', ['/Users/ana/.openclaw/bin/openclaw', 'models', 'auth', 'login']);
-    expect(mac).toMatchObject({ command: '/bin/bash', visible: false });
-    expect(mac.args.slice(-4)).toEqual(['/Users/ana/.openclaw/bin/openclaw', 'models', 'auth', 'login']);
-    const linux = terminalRun('linux', ['/home/ana/bin/open claw', 'models']);
-    expect(linux).toMatchObject({ command: 'script', visible: false });
-    expect(linux.args).toEqual(['-q', '-e', '-c', "'/home/ana/bin/open claw' models", '/dev/null']);
-    const win = terminalRun('win32', ['C:\\Users\\Ana María\\AppData\\Roaming\\npm\\openclaw.cmd', 'models', 'auth', 'login'], 'C:\\Windows\\system32\\cmd.exe');
-    expect(win).toMatchObject({ command: 'C:\\Windows\\system32\\cmd.exe', verbatim: true, visible: true });
-    expect(win.args.slice(0, 3)).toEqual(['/d', '/s', '/c']);
-    expect(win.args[3]).toBe(
-      '"start "Mónica: iniciar sesión" /wait C:\\Windows\\system32\\cmd.exe /d /s /c ""C:\\Users\\Ana María\\AppData\\Roaming\\npm\\openclaw.cmd" models auth login""',
-    );
-  });
-
-  it('reads terminal output without colours, spinners or box drawing', () => {
-    const raw = '\x1b[2m│\x1b[0m\n\x1b[32m◇\x1b[0m  Browser will open.\r\n\x1b]8;;https://x\x07link\x1b]8;;\x07\r◒  Waiting…\r◐  Waiting…\n^D';
-    expect(terminalLines(raw)).toEqual(['Browser will open.', 'link', 'Waiting…', 'Waiting…']);
-    expect(urlIn('Open: https://auth.openai.com/oauth/authorize?a=1&b=2 now')).toBe('https://auth.openai.com/oauth/authorize?a=1&b=2');
-    expect(urlIn('no address here')).toBeNull();
-  });
-
-  it('finds, installs and checks Claude Code', async () => {
-    expect(claudeCandidates('darwin', '/Users/ana', { PATH: '/usr/bin' })).toEqual([
-      '/Users/ana/.local/bin/claude',
-      '/Users/ana/.claude/local/claude',
-      '/opt/homebrew/bin/claude',
-      '/usr/local/bin/claude',
-      '/usr/bin/claude',
-    ]);
-    expect(claudeCandidates('win32', 'C:\\Users\\Ana', { APPDATA: 'C:\\Users\\Ana\\AppData\\Roaming' }).slice(0, 2)).toEqual([
-      'C:\\Users\\Ana\\.local\\bin\\claude.exe',
-      'C:\\Users\\Ana\\AppData\\Roaming\\npm\\claude.cmd',
-    ]);
-    const cmd = await locateClaude('win32', 'C:\\Users\\Ana', { APPDATA: 'C:\\Users\\Ana\\AppData\\Roaming' }, (f) => f.endsWith('claude.cmd'));
-    expect(cmd).toMatchObject({ viaCmd: true, command: 'C:\\Users\\Ana\\AppData\\Roaming\\npm\\claude.cmd' });
-    expect(await locateClaude('linux', '/home/ana', {}, () => false)).toBeNull();
-    expect(claudeInstaller('darwin').args[1]).toContain('https://claude.ai/install.sh');
-    expect(claudeInstaller('win32').args.at(-1)).toBe('irm https://claude.ai/install.ps1 | iex');
-    expect(claudeSignedIn('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}')).toBe(true);
-    expect(claudeSignedIn('{"loggedIn": false}')).toBe(false);
-    expect(claudeSignedIn('not json')).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 // Picks the model Mónica thinks with, and installs OpenClaw when it is missing. The main screen only
-// has sign-in buttons; keys, Ollama and other providers wait under «Avanzado».
+// has the sign-in button; Ollama and the free keys wait under «Avanzado». Every choice is free.
 import './cerebro.css';
 import type { Brain } from '../../main/brains';
 import type { ApplyResult, CerebroBridge, CerebroStatus } from '../../shared/cerebroBridge';
@@ -11,7 +11,6 @@ const statusBox = $('status');
 const installBox = $('install');
 const signInBox = $('signin');
 const advanced = $<HTMLDetailsElement>('advanced');
-const chooseBox = $('choose');
 const detail = $('detail');
 const message = $('message');
 const log = $<HTMLPreElement>('log');
@@ -108,27 +107,24 @@ function signIn(brain: Brain, again: boolean): void {
 }
 
 function renderBrains(): void {
-  for (const group of ['free', 'paid'] as const) {
-    const box = chooseBox.querySelector<HTMLElement>(`[data-group="${group}"]`)!;
-    box.replaceChildren(
-      ...brains
-        .filter((b) => b.group === group && !b.featured)
-        .map((brain) => {
-          const label = document.createElement('label');
-          label.className = 'brain';
-          const radio = document.createElement('input');
-          radio.type = 'radio';
-          radio.name = 'brain';
-          radio.value = brain.id;
-          radio.checked = selected?.id === brain.id;
-          radio.addEventListener('change', () => select(brain));
-          const name = text('span', brain.label);
-          if (status?.brain === brain.id) name.append(text('span', 'en uso', 'current'));
-          label.append(radio, name, text('span', brain.cost, 'cost'));
-          return label;
-        }),
-    );
-  }
+  $('brains').replaceChildren(
+    ...brains
+      .filter((b) => !b.featured)
+      .map((brain) => {
+        const label = document.createElement('label');
+        label.className = 'brain';
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'brain';
+        radio.value = brain.id;
+        radio.checked = selected?.id === brain.id;
+        radio.addEventListener('change', () => select(brain));
+        const name = text('span', brain.label);
+        if (status?.brain === brain.id) name.append(text('span', 'en uso', 'current'));
+        label.append(radio, name, text('span', brain.cost, 'cost'));
+        return label;
+      }),
+  );
 }
 
 async function select(brain: Brain, clear = true): Promise<void> {
@@ -143,7 +139,6 @@ async function select(brain: Brain, clear = true): Promise<void> {
   const hasCredentials = Boolean(status?.providers.includes(brain.provider));
   $('part-key').hidden = brain.access !== 'key';
   $('part-local').hidden = brain.access !== 'local';
-  $('part-login').hidden = brain.access !== 'login';
   $('key-saved').hidden = !hasCredentials;
   $('get-key').hidden = !brain.keyUrl;
   if (clear) {
@@ -155,9 +150,9 @@ async function select(brain: Brain, clear = true): Promise<void> {
 
 async function fillModels(brain: Brain, known: boolean): Promise<void> {
   const part = $('part-model');
-  modelSelect.replaceChildren(new Option(brain.freeOnly ? 'El mejor gratis (se prueban)' : 'El recomendado', ''));
+  modelSelect.replaceChildren(new Option('El recomendado', ''));
   // Until the provider has credentials, OpenClaw cannot list its models.
-  part.hidden = !known || brain.id === 'other';
+  part.hidden = !known;
   if (part.hidden) return;
   modelSelect.disabled = true;
   const models = await volm.models(brain.id).catch(() => [] as string[]);
@@ -225,10 +220,7 @@ applyButton.addEventListener('click', () => {
   );
 });
 
-$('login').addEventListener('click', () => {
-  if (selected) void volm.terminal({ brain: selected.id }).then((r) => say(r.message, r.ok ? '' : 'error'));
-});
-$('wizard').addEventListener('click', () => void volm.terminal({ wizard: true }).then((r) => say(r.message, r.ok ? '' : 'error')));
+$('wizard').addEventListener('click', () => void volm.terminal().then((r) => say(r.message, r.ok ? '' : 'error')));
 $('get-key').addEventListener('click', () => selected?.keyUrl && volm.openUrl(selected.keyUrl));
 $('get-ollama').addEventListener('click', () => selected?.downloadUrl && volm.openUrl(selected.downloadUrl));
 $('refresh').addEventListener('click', () => void run(async () => ({ ok: true, message: '', status: await volm.refresh() })));

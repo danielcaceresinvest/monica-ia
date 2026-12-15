@@ -28,7 +28,7 @@
 
 - **Escucha su nombre.** «Mónica, ¿qué tiempo hace en Sevilla?»: el nombre y la pregunta pueden ir juntos. Tras la respuesta tienes unos segundos para seguir hablando sin repetirlo.
 - **Hace cosas por ti.** El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): según las herramientas que tenga, lee tu correo, mira tu agenda, busca en la web o usa el ordenador. Antes de algo delicado, como enviar un correo, te pregunta «¿Lo hago?».
-- **Sin pegar claves.** Eliges el modelo iniciando sesión en el navegador: OpenRouter (gratis), ChatGPT o Claude con tu plan.
+- **Gratis y sin pegar claves.** Entras con una cuenta gratuita de OpenRouter en el navegador y Mónica usa sus modelos gratis, con un límite de 50 peticiones al día.
 - **Tu voz se queda en tu ordenador.** El reconocimiento de voz y la síntesis se hacen en local. Solo sale lo que le pides, hacia el modelo que hayas elegido.
 - **Modo clase.** Una ventana grande con la gota y los subtítulos, para proyectar en clase o en una reunión.
 - **Resumen de la mañana.** A la hora que elijas te cuenta tu agenda, el correo importante y el tiempo.
@@ -36,7 +36,7 @@
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="windows/docs/cerebro.png" alt="Ventana Cerebro de Mónica con los botones Entrar con OpenRouter, Entrar con ChatGPT y Entrar con Claude"></td>
+    <td width="50%" valign="top"><img src="windows/docs/cerebro.png" alt="Ventana Cerebro de Mónica con el botón Entrar con OpenRouter"></td>
     <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la gota grande y la respuesta de Mónica en subtítulos"></td>
   </tr>
   <tr>
@@ -48,7 +48,7 @@
 ## Empieza en un minuto
 
 1. **Descarga** el instalador de tu sistema desde [Releases](https://github.com/danielcaceresinvest/monica-ia/releases/latest) (abajo tienes cuál elegir) y ábrelo.
-2. **Elige su cerebro** en menú › Cerebro de Mónica… Si no tienes OpenClaw, esa ventana se abre sola y Mónica lo instala. Pulsa **Entrar con OpenRouter** para empezar gratis, o entra con ChatGPT o Claude si tienes plan.
+2. **Elige su cerebro** en menú › Cerebro de Mónica… Si no tienes OpenClaw, esa ventana se abre sola y Mónica lo instala. Pulsa **Entrar con OpenRouter**: es gratis.
 3. **Habla.** Di «Mónica» y pregunta lo que quieras.
 
 ## Descargas
@@ -61,7 +61,7 @@ Los instaladores de cada versión están en [**Releases**](https://github.com/da
 | Windows 10 y 11 (64 bits) | `VOLM-Voice-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
 | Linux x64 / ARM64 (Ubuntu, Debian…) | `VOLM-Voice-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./VOLM-Voice-<versión>-amd64.deb` |
 
-Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala. En su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…) eliges el modelo iniciando sesión en el navegador, sin pegar claves: **Entrar con OpenRouter** (gratis), **Entrar con ChatGPT** o **Entrar con Claude** (con tu plan; si falta Claude Code, Mónica lo instala). No hace falta suscripción de Claude. Las claves API, Ollama y otros proveedores siguen en «Avanzado». Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
+Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala. En su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…) pulsas **Entrar con OpenRouter** y entras en el navegador con una cuenta gratuita, sin pegar claves. El plan gratis de OpenRouter da 50 peticiones al día; una pregunta gasta una o varias. En «Avanzado» hay otras opciones gratis: Ollama, en tu propio ordenador, y Groq y Gemini, con una clave gratuita. Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
 
 Los instaladores no están firmados. La primera vez, Windows SmartScreen avisa: pulsa «Más información» y «Ejecutar de todas formas». macOS bloquea la app: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
 
