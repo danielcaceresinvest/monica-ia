@@ -10,7 +10,7 @@ public struct Subtitles: Equatable {
     public var status: String
     /// What Mónica put on screen for this turn, if anything.
     public var card: Card?
-    /// What the running tool is about; drives the colour of the status dot.
+    /// What the running tool is about; drives the icon next to the status.
     public var flavor: ToolFlavor?
 
     public init(you: String = "", her: String = "", status: String = "", card: Card? = nil, flavor: ToolFlavor? = nil) {
@@ -152,7 +152,7 @@ public final class ConversationController {
         }
     }
 
-    /// Menu, hotkey or a click on the orb: listen now, no wake word needed.
+    /// Menu, hotkey or a click on the island: listen now, no wake word needed.
     public func manualListen(at t: Double) {
         now = t
         if state == .offline { return }
@@ -168,7 +168,7 @@ public final class ConversationController {
         if command.isEmpty { enter(.idle, at: t) } else { submit(command, at: t) }
     }
 
-    /// Click on the orb while she works or talks, or the menu's stop item.
+    /// Click on the island while she works or talks, or the menu's stop item.
     public func manualStop(at t: Double) {
         now = t
         if state == .offline { return }

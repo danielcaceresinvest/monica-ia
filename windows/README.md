@@ -93,12 +93,12 @@ Si OpenClaw no consigue instalar su servicio, la ventana dice por qué y Mónica
 - «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Mientras habláis, una isla negra cuelga del borde superior de la pantalla. Muestra el orbe, lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
+- Mientras habláis, una isla negra cuelga del borde superior de la pantalla. Se ilumina desde abajo: plateada cuando hablas tú, azul cuando habla ella. Dentro aparece lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
 - Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
-- **Modo clase**: una ventana grande con el orbe y subtítulos para proyectar. Doble clic o F11 para pantalla completa; espacio para hablar.
+- **Modo clase**: una ventana grande que se ilumina con la voz, con subtítulos para proyectar. Un clic en la luz, y te escucha. Doble clic o F11 para pantalla completa; espacio para hablar.
 
-  <img src="docs/modo-clase.png" width="560" alt="Modo clase: el orbe grande y la respuesta de Mónica en subtítulos">
+  <img src="docs/modo-clase.png" width="560" alt="Modo clase: la ventana iluminada desde abajo y la respuesta de Mónica en subtítulos">
 - Abrir la app otra vez desde el menú Inicio también la pone a escuchar.
 
 Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw; `--stage` abre el modo clase.
@@ -139,11 +139,11 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 - `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos. Los modelos se descomprimen en JavaScript, en un hilo aparte, porque el `tar.exe` de Windows 10 no trae bzip2.
 - `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Piper.
 - `src/renderer/audio`: una ventana oculta que captura el micrófono y reproduce la voz con el mismo audio de Chromium. Así el cancelador de eco sabe qué quitar.
-- `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. El orbe es el shader del prototipo en GLSL (WebGL 2).
+- `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. La luz es un shader en GLSL (WebGL 2), `src/ui/light.ts`; las palabras se encienden en `src/ui/litText.ts`.
 
 ## Tipografía
 
-Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usan Segoe UI y Cascadia Mono. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. El que tenga «Mono» en el nombre se usa para el texto monoespaciado. Los instaladores nunca las incluyen.
+Como en el Mac, la interfaz está pensada para Suisse Int'l, que no se incluye. Sin ella se usa Segoe UI. Si tienes licencia, copia los archivos `.otf` en `windows/resources/fonts/`. Los instaladores nunca las incluyen.
 
 Logs en `%APPDATA%\VOLM Voice\logs\volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 

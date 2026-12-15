@@ -5,11 +5,11 @@
   --paper-62: rgba(229, 225, 215, 0.62);
   --paper-12: rgba(229, 225, 215, 0.12);
   --paper-08: rgba(229, 225, 215, 0.08);
-  /* Ocean blue, the colour of the drop; text on it uses --on-accent, paper would not be readable enough. */
-  --accent: #4a86f5;
+  --silver: #c3cddb;
+  /* Ice blue, the colour of the light; text on it uses --on-accent, paper would not be readable enough. */
+  --accent: #7fa6e8;
   --on-accent: #06122b;
   --grotesk: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
   /* Springs, approximated: opening overshoots a little, closing never does. */
   --morph: 480ms cubic-bezier(0.34, 1.36, 0.64, 1);
   --close: 420ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -18,10 +18,6 @@
 
 html.has-grotesk {
   --grotesk: 'Grotesk', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-}
-
-html.has-mono {
-  --mono: 'Mono', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 }
 
 * {
@@ -41,50 +37,77 @@ body {
   display: block;
 }
 
-/* A block that eases in and out. */
+/* A block of text. It leaves the way it came: it shines for a moment and dissolves, then its room closes. */
 .slot {
+  --glow: rgba(165, 200, 255, 0.85);
   display: grid;
   grid-template-rows: 1fr;
   margin-bottom: var(--gap, 8px);
   transition:
     grid-template-rows var(--settle),
-    margin var(--settle);
+    margin var(--settle),
+    opacity 500ms ease;
 }
 
 .slot-body {
   min-height: 0;
   overflow: hidden;
+  /* The glow needs air around the words, or the block's edges would cut it. */
+  padding: 0 14px;
+  margin: 0 -14px;
+  text-shadow: 0 0 0 transparent;
+  mask-image: linear-gradient(transparent, #000 var(--edge));
   transition:
-    opacity var(--settle),
-    filter var(--settle),
-    transform var(--settle);
-  transform-origin: top center;
+    opacity 520ms ease-in-out,
+    text-shadow 520ms ease-out;
 }
 
 .slot.is-hidden {
   grid-template-rows: 0fr;
   margin-bottom: 0;
+  transition-delay: 300ms;
 }
 
 .slot.is-hidden .slot-body {
   opacity: 0;
-  filter: blur(10px);
-  transform: scale(0.86);
+  text-shadow: 0 0 22px var(--glow);
 }
 
-/* Long text keeps its newest lines: the top fades out. */
-.you .slot-body,
-.her .slot-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+/* Text that does not fit rolls up after the word being said, and the lines that leave dissolve. */
+@property --edge {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+.slot-body.is-long {
+  --edge: 1.2em;
+  transition:
+    opacity 520ms ease-in-out,
+    text-shadow 520ms ease-out,
+    --edge 500ms ease-in-out;
+}
+
+.lit-text {
+  --up: 0;
+  position: relative;
+  transform: translateY(calc(var(--up) * -1lh));
+  transition: transform 500ms ease-in-out;
 }
 
 .you .slot-body {
-  font-family: var(--mono);
-  color: var(--paper-62);
+  font-family: var(--grotesk);
+  color: var(--silver);
   max-height: calc(2 * 1.35em);
   line-height: 1.35;
+}
+
+.you {
+  --glow: rgba(222, 230, 237, 0.8);
+}
+
+.you.is-past {
+  opacity: 0.66;
 }
 
 .her .slot-body {
@@ -94,16 +117,58 @@ body {
   line-height: 1.3;
 }
 
+/* Every word has its place from the start and fades in out of the light: yours as they are heard, hers
+   as she says them. Each fade outlasts the gap between words, so they come in as one soft wave. */
+.lit-text span {
+  opacity: 0;
+}
+
+.lit-text .is-lit {
+  opacity: 1;
+  animation: lit 780ms cubic-bezier(0.35, 0, 0.3, 1);
+}
+
+@keyframes lit {
+  from {
+    opacity: 0;
+    color: #fff;
+    text-shadow: 0 0 4px transparent;
+  }
+  45% {
+    opacity: 0.9;
+    color: #fff;
+    text-shadow: 0 0 16px var(--glow);
+  }
+  to {
+    text-shadow: 0 0 10px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lit-text .is-lit {
+    animation-name: plain;
+  }
+
+  @keyframes plain {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 .status {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  font-family: var(--mono);
-  color: var(--paper-62);
-  letter-spacing: 0.12em;
+  font-family: var(--grotesk);
+  color: rgba(229, 225, 215, 0.78);
   white-space: nowrap;
   overflow: hidden;
+}
+
+.status {
+  --glow: rgba(165, 200, 255, 0.85);
 }
 
 .status-text {
@@ -111,21 +176,9 @@ body {
   text-overflow: ellipsis;
 }
 
-.dot {
-  flex: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.dot-offline {
-  background: rgba(229, 225, 215, 0.3);
-}
-
-.dot-thinking,
-.dot-listening {
-  background: var(--paper);
+/* Another status fades in like the words do; the seconds counting down do not. */
+.status.is-new > * {
+  animation: lit 780ms cubic-bezier(0.35, 0, 0.3, 1);
 }
 
 .flavor {
@@ -133,6 +186,11 @@ body {
 }
 
 /* Cards */
+.card-slot .slot-body {
+  padding: 0;
+  margin: 0;
+}
+
 .card {
   text-align: left;
   padding: 12px;
@@ -169,8 +227,9 @@ body {
 
 .card-detail {
   margin-top: 3px;
-  font-family: var(--mono);
-  font-size: 10px;
+  font-family: var(--grotesk);
+  font-size: 12px;
+  line-height: 1.35;
   color: var(--paper-62);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -190,10 +249,9 @@ body {
   border: 0;
   border-radius: 999px;
   padding: 8px 0;
-  font-family: var(--mono);
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-family: var(--grotesk);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--paper);
   background: var(--paper-12);
   cursor: pointer;
@@ -208,7 +266,6 @@ body {
   filter: brightness(1.15);
 }
 
-canvas.orb.no-webgl {
-  border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #6fb8ff, var(--accent) 45%, #0d2a6b);
+canvas.light.no-webgl {
+  background: linear-gradient(transparent 55%, color-mix(in srgb, var(--accent) 55%, transparent));
 }

@@ -30,14 +30,14 @@
 - **Hace cosas por ti.** El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): según las herramientas que tenga, lee tu correo, mira tu agenda, busca en la web o usa el ordenador. Antes de algo delicado, como enviar un correo, te pregunta «¿Lo hago?».
 - **Gratis y sin pegar claves.** Entras con una cuenta gratuita de OpenRouter en el navegador y Mónica usa sus modelos gratis, con un límite de 50 peticiones al día.
 - **Tu voz se queda en tu ordenador.** El reconocimiento de voz y la síntesis se hacen en local. Solo sale lo que le pides, hacia el modelo que hayas elegido.
-- **Modo clase.** Una ventana grande con la gota y los subtítulos, para proyectar en clase o en una reunión.
+- **Modo clase.** Una ventana grande que se ilumina con la voz, con los subtítulos en grande, para proyectar en clase o en una reunión.
 - **Resumen de la mañana.** A la hora que elijas te cuenta tu agenda, el correo importante y el tiempo.
 - **Se actualiza sola.** Avisa cuando hay una versión nueva en GitHub, la descarga, comprueba que no se ha alterado y la instala.
 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="windows/docs/cerebro.png" alt="Ventana Cerebro de Mónica con el botón Entrar con OpenRouter"></td>
-    <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la gota grande y la respuesta de Mónica en subtítulos"></td>
+    <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la ventana iluminada desde abajo y la respuesta de Mónica en subtítulos"></td>
   </tr>
   <tr>
     <td align="center"><b>Cerebro de Mónica</b>: inicia sesión y listo.</td>
@@ -158,7 +158,7 @@ swift build
 swift test
 ```
 
-`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y orbe.
+`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y luz.
 
 Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 

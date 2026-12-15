@@ -44,7 +44,7 @@ export interface AppPaths {
   out: string;
 }
 
-/** Maps decibels to the 0…1 level the orb uses. */
+/** Maps decibels to the 0…1 level the light uses. */
 export function level(db: number): number {
   return Math.min(1, Math.max(0, (db + 55) / 40));
 }

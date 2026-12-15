@@ -7,9 +7,14 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 ### Añadido
 
 - **Elegir el modelo desde el menú de Mónica**: «Modelo», en la barra de menús del Mac y en la bandeja de Windows y Linux, con los modelos gratis de OpenRouter. Arriba salen los recomendados y «Automático»; el resto, en «Más modelos gratis». Antes de cambiar, Mónica comprueba que el modelo contesta, y luego dice en voz alta con cuál piensa. Si no contesta, sigue con el que tenías. La lista sale de OpenRouter, así que los modelos nuevos aparecen solos; si algún día hay un DeepSeek gratis, irá el primero.
+- **Las palabras se encienden una a una.** Lo que dices aparece según lo oye Mónica, y su respuesta, al ritmo al que la dice. Cada palabra entra con un fundido suave e iluminado, y el texto se va igual. Si la respuesta no cabe, sube despacio siguiendo la voz, en lugar de cortarse de golpe.
+- **Logo nuevo**: la ó de Mónica, con una gota por tilde, en la app, en la bandeja y en la barra de menús.
 
 ### Cambiado
 
+- **Luz en lugar de burbuja.** La isla y el modo clase se iluminan desde abajo: en plata cuando hablas tú, en azul hielo cuando habla ella, con un destello que va y viene mientras piensa. Mientras espera tu respuesta, la luz del borde se recoge hacia el centro. Con la isla cerrada ya no se dibuja nada.
+- El texto de la isla es más grande y los botones de las tarjetas ya no van en mayúsculas. En Ajustes, «Esfera» pasa a llamarse «Luz», con «Calma» y «Oleaje»; tus valores se conservan.
+- Los ajustes, la ventana Cerebro y el actualizador de Windows y Linux dejan el rojo y usan el mismo azul.
 - **Todos los cerebros son gratis.** La ventana Cerebro de Mónica tiene un solo botón principal, **Entrar con OpenRouter**. En «Avanzado» quedan Ollama, Groq y Gemini.
 - Al entrar con OpenRouter, Mónica hace una sola pregunta de prueba al modelo que prefiere y pasa al siguiente si no contesta. Antes probaba todos los modelos gratis, y eso gastaba una buena parte de las 50 peticiones gratis del día antes de la primera pregunta. También deja dos modelos gratis de reserva.
 - Con Ollama, Mónica quita los modelos de reserva de internet, para que nada salga de tu ordenador.

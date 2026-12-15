@@ -2,12 +2,13 @@
 import { type Card, needsAnswer } from '../core';
 import type { Look, UiBridge, ViewState } from '../shared/view';
 import { cardIcon, flavorIcon } from './icons';
-import { type OrbModel, OrbRenderer, orbModel } from './orb';
+import { type LightModel, LightRenderer, lightModel } from './light';
+import { LitText } from './litText';
 
 /** The preload's API for the island and the stage. */
 export const volm = (window as unknown as { volm: UiBridge }).volm;
 
-/** A block that eases in and out: height collapses while the content blurs and fades. */
+/** A block that comes and goes: its content fades, then the height closes. */
 export class Slot {
   readonly el: HTMLElement;
   readonly body: HTMLElement;
@@ -59,11 +60,16 @@ export class Conversation {
   private her: Slot;
   private card: Slot;
   private status: HTMLElement;
+  private yourWords: LitText;
+  private herWords: LitText;
   private lastCardKey = '';
+  private lastStatus = '';
 
   constructor(root: HTMLElement) {
     this.you = new Slot(root, 'you');
     this.her = new Slot(root, 'her');
+    this.yourWords = new LitText(this.you.body, 'heard');
+    this.herWords = new LitText(this.her.body, 'spoken');
     this.card = new Slot(root, 'card-slot');
     this.status = document.createElement('div');
     this.status.className = 'status';
@@ -73,9 +79,12 @@ export class Conversation {
   update(view: ViewState): void {
     const s = view.subtitles;
     this.you.visible = s.you.length > 0;
-    if (s.you) this.you.body.textContent = s.you;
+    // Once she has it, what you said steps back.
+    this.you.el.classList.toggle('is-past', view.state !== 'listening');
+    this.yourWords.set(s.you);
     this.her.visible = s.her.length > 0;
-    if (s.her) this.her.body.textContent = s.her;
+    this.herWords.set(s.her);
+    if (view.state !== 'speaking') this.herWords.finish();
 
     const key = s.card ? `${s.card.kind}|${s.card.title}|${s.card.detail}` : '';
     if (key !== this.lastCardKey) {
@@ -84,12 +93,14 @@ export class Conversation {
     }
     this.card.visible = s.card !== null;
 
-    const mark =
-      s.flavor && view.state === 'thinking'
-        ? `<span class="flavor">${flavorIcon(s.flavor, 11)}</span>`
-        : `<span class="dot dot-${view.state}"></span>`;
+    const mark = s.flavor && view.state === 'thinking' ? `<span class="flavor">${flavorIcon(s.flavor, 12)}</span>` : '';
     const text = view.state === 'idle' || view.state === 'offline' ? (view.notice ?? s.status) : s.status;
-    this.status.innerHTML = `${mark}<span class="status-text">${escape(text.toUpperCase())}</span>`;
+    const html = `${mark}<span class="status-text">${escape(text)}</span>`;
+    if (html === this.lastStatus) return;
+    const words = (s: string) => s.replace(/\d+/g, '');
+    this.status.classList.toggle('is-new', words(html) !== words(this.lastStatus));
+    this.lastStatus = html;
+    this.status.innerHTML = html;
   }
 }
 
@@ -107,16 +118,16 @@ export function applyFonts(look: Look): void {
       .catch(() => {});
   };
   load('Grotesk', look.fonts.grotesk);
-  load('Mono', look.fonts.mono);
 }
 
-/** Wires a canvas orb to the bridge's view, level and look messages. */
-export function connectOrb(canvas: HTMLCanvasElement): OrbModel {
-  const model = orbModel();
+/** Wires the light's canvas to the bridge's view, level and look messages. */
+export function connectLight(canvas: HTMLCanvasElement): { model: LightModel; show(on: boolean): void } {
+  const model = lightModel();
+  let renderer: LightRenderer | null = null;
   try {
-    new OrbRenderer(canvas, model);
+    renderer = new LightRenderer(canvas, model);
   } catch (error) {
-    console.error('orb', error);
+    console.error('light', error);
     canvas.classList.add('no-webgl');
   }
   volm.onLevels((levels) => {
@@ -130,5 +141,10 @@ export function connectOrb(canvas: HTMLCanvasElement): OrbModel {
     model.cut = look.cut;
     applyFonts(look);
   });
-  return model;
+  return {
+    model,
+    show(on) {
+      if (renderer) renderer.visible = on;
+    },
+  };
 }

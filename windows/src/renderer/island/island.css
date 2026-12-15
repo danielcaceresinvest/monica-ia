@@ -17,9 +17,10 @@ body {
   transform: translateX(-50%);
   padding: 0 var(--ear);
   opacity: 0;
+  /* Closing waits for the words to fade. */
   transition:
-    width var(--close),
-    opacity var(--close);
+    width var(--close) 220ms,
+    opacity var(--close) 220ms;
 }
 
 #island.is-open {
@@ -32,11 +33,12 @@ body {
     opacity 160ms ease-out;
 }
 
-/* Small concave corners where the island meets the screen edge. */
+/* Small concave corners where the island meets the screen edge. They overlap the body by a pixel, or a
+   seam would show at 125 % and 150 % scaling. */
 .ear {
   position: absolute;
   top: 0;
-  width: var(--ear);
+  width: calc(var(--ear) + 1px);
   height: var(--ear);
   transition:
     width var(--settle),
@@ -54,43 +56,36 @@ body {
 }
 
 .body {
+  position: relative;
   background: #000;
   border-radius: 0 0 var(--radius) var(--radius);
   transition: border-radius var(--settle);
   overflow: hidden;
 }
 
-canvas.orb {
-  display: block;
-  width: 8px;
-  height: 8px;
-  margin: 0 auto;
+/* The light comes up from the lower edge, behind the words. It reaches a pixel past the edge, or the black
+   behind it would show as a line at 125 % and 150 % scaling. */
+canvas.light {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 406px;
+  height: 148px;
+  transform: translateX(-50%);
   opacity: 0;
-  transition:
-    width var(--close),
-    height var(--close),
-    margin var(--close),
-    opacity var(--close);
+  transition: opacity var(--close) 120ms;
 }
 
-.is-open canvas.orb {
-  /* The drop glows past its outline: a larger canvas, pulled up and in so the layout still keeps 68px. */
-  width: 76px;
-  height: 76px;
-  margin: 0 auto -8px;
+.is-open canvas.light {
   opacity: 1;
-  transition:
-    width var(--morph),
-    height var(--morph),
-    margin var(--morph),
-    opacity 200ms ease-out;
+  transition: opacity 320ms ease-out 120ms;
 }
 
 /* Opening grows the content from nothing; closing folds it back. */
 .reveal {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--close);
+  transition: grid-template-rows var(--close) 220ms;
 }
 
 .is-open .reveal {
@@ -99,20 +94,22 @@ canvas.orb {
 }
 
 .content {
+  position: relative;
   min-height: 0;
   overflow: hidden;
   width: 362px;
   margin: 0 auto;
-  padding: 8px 0 18px;
+  /* Room at the bottom for the light to show without words on top. */
+  padding: 22px 0 52px;
   text-align: center;
 }
 
 .you .slot-body {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .her .slot-body {
-  font-size: 15px;
+  font-size: 17px;
 }
 
 .card-slot .slot-body {
@@ -120,5 +117,5 @@ canvas.orb {
 }
 
 .status {
-  font-size: 9px;
+  font-size: 11px;
 }

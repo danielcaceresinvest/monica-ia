@@ -6,8 +6,8 @@
   --field: #fff;
   --bg: #f4f2ee;
   --card: #fbfaf7;
-  --accent: #4a86f5;
-  --on-accent: #06122b;
+  --accent: #3f6ac0;
+  --on-accent: #fff;
   --error: #c2321f;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   font-size: 13px;
@@ -22,6 +22,8 @@
     --bg: #151412;
     --card: #1d1c1a;
     --error: #ff7a66;
+    --accent: #8fb4f0;
+    --on-accent: #06122b;
   }
 }
 

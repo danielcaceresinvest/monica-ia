@@ -16,10 +16,10 @@ import { RELEASES_PAGE } from './updates';
 const ISLAND = { width: 580, height: 480 };
 const isOpen = (view: ViewState) => view.state !== 'idle' && view.state !== 'offline';
 
-/** Optional licensed typefaces in resources/fonts: a face whose name has "mono" is the mono one. */
+/** The optional licensed typeface in resources/fonts. Its monospaced cut is not used. */
 function findFonts(resources: string): Look['fonts'] {
   const dir = path.join(resources, 'fonts');
-  const fonts: Look['fonts'] = { grotesk: null, mono: null };
+  const fonts: Look['fonts'] = { grotesk: null };
   let files: string[] = [];
   try {
     files = fs.readdirSync(dir).filter((f) => /\.(otf|ttf|woff2?)$/i.test(f));
@@ -30,7 +30,6 @@ function findFonts(resources: string): Look['fonts'] {
     const file = list.find((f) => /regular|book|roman/i.test(f)) ?? list.sort()[0];
     return file ? pathToFileURL(path.join(dir, file)).href : null;
   };
-  fonts.mono = pick(files.filter((f) => /mono/i.test(f)));
   fonts.grotesk = pick(files.filter((f) => !/mono/i.test(f)));
   return fonts;
 }
@@ -54,7 +53,7 @@ export class Interface {
     private readonly log: (message: string) => void,
   ) {
     this.fonts = findFonts(paths.resources);
-    if (this.fonts.grotesk || this.fonts.mono) log(`fonts: grotesk=${this.fonts.grotesk ?? '-'} mono=${this.fonts.mono ?? '-'}`);
+    if (this.fonts.grotesk) log(`font: ${this.fonts.grotesk}`);
     this.island = this.createIsland();
     this.installIpc();
     model.onView = (view) => this.viewChanged(view);

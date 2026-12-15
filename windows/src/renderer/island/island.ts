@@ -2,17 +2,18 @@
 import '../../ui/base.css';
 import './island.css';
 import type { VoiceState } from '../../core';
-import { Conversation, connectOrb, volm } from '../../ui/view';
+import { Conversation, connectLight, volm } from '../../ui/view';
 
 const island = document.getElementById('island')!;
 const conversation = new Conversation(island.querySelector('.content')!);
-const orb = connectOrb(island.querySelector('canvas.orb')!);
+const light = connectLight(island.querySelector('canvas.light')!);
 
 const isOpen = (state: VoiceState) => state !== 'idle' && state !== 'offline';
 
 volm.onView((view) => {
-  orb.mode = view.state;
-  orb.ring = view.followUpProgress;
+  light.model.mode = view.state;
+  light.model.ring = view.followUpProgress;
+  light.show(isOpen(view.state));
   island.classList.toggle('is-open', isOpen(view.state));
   conversation.update(view);
 });

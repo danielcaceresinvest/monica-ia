@@ -14,13 +14,13 @@ export interface Levels {
   output: number;
 }
 
-/** Orb settings and the optional licensed fonts, as file URLs. */
+/** The light's settings and the optional licensed font, as a file URL. */
 export interface Look {
   viscosity: number;
   turbulence: number;
   reaction: number;
   cut: boolean;
-  fonts: { grotesk: string | null; mono: string | null };
+  fonts: { grotesk: string | null };
 }
 
 /** What the island and stage pages expose as `window.volm`. */

@@ -29,7 +29,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private let transcriber = Transcriber()
     private lazy var speech = SpeechOut(audio: audio)
     private lazy var bridge = OpenClawBridge(sessionKey: settings.sessionKey)
-    private let orb = OrbModel()
+    private let light = LightModel()
     private let islandModel = IslandViewModel()
     private var island: IslandController?
     private var ticker: Timer?
@@ -49,7 +49,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private var modelTimer: Timer?
     private lazy var stage: StageController = {
         let stage = StageController { [unowned self] in
-            StageView(vm: self.islandModel, orb: self.orb, onTap: { [weak self] in self?.orbTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
+            StageView(vm: self.islandModel, light: self.light, onTap: { [weak self] in self?.islandTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
         }
         stage.onClose = { [weak self] in self?.stageOpen = false }
         return stage
@@ -70,7 +70,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         applyPrefs()
         controller.effects = self
 
-        island = IslandController(vm: islandModel, orb: orb, onTap: { [weak self] in self?.orbTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
+        island = IslandController(vm: islandModel, light: light, onTap: { [weak self] in self?.islandTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
         installDebugSignals()
         if CommandLine.arguments.contains("--stage") { toggleStage() }
         if CommandLine.arguments.contains("--demo") {
@@ -146,10 +146,10 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     }
 
     private func applyPrefs() {
-        orb.viscosity = Float(prefs.viscosity)
-        orb.turbulence = Float(prefs.turbulence)
-        orb.reaction = prefs.reaction
-        orb.cut = prefs.cut
+        light.viscosity = Float(prefs.viscosity)
+        light.turbulence = Float(prefs.turbulence)
+        light.reaction = prefs.reaction
+        light.cut = prefs.cut
         var config = ConversationConfig()
         config.followUpSeconds = prefs.followUpSeconds
         config.followUpQuestionSeconds = prefs.followUpQuestionSeconds
@@ -181,34 +181,34 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private func startDemo() {
         Log.write("demo mode")
         let you = "mónica, ¿qué tiempo hace en sevilla?"
-        let her = "En Sevilla hace sol, 33 grados y muy poca humedad. La mínima de esta noche ronda los 19."
+        let first = "En Sevilla hace sol, 33 grados y muy poca humedad."
+        let her = first + " La mínima de esta noche ronda los 19."
         let began = now
         ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                let t = (self.now - began).truncatingRemainder(dividingBy: 22)
+                let t = (self.now - began).truncatingRemainder(dividingBy: 24)
                 let wobble = 0.5 + 0.5 * sin(self.now * 9) * sin(self.now * 3.7)
-                self.orb.inputLevel = wobble
-                self.orb.outputLevel = wobble
+                self.light.inputLevel = wobble
+                self.light.outputLevel = wobble
                 switch t {
                 case ..<2.5:
                     self.conversationChanged(state: .idle, subtitles: Subtitles(status: "Di «Mónica»"), followUpProgress: 0)
                 case ..<5.5:
-                    let shown = String(you.prefix(Int((t - 2.5) * 14)))
+                    let shown = you.split(separator: " ").prefix(Int((t - 2.5) * 3)).joined(separator: " ")
                     self.conversationChanged(state: .listening, subtitles: Subtitles(you: shown, status: "Escuchando"), followUpProgress: 0)
                 case ..<7.5:
                     self.conversationChanged(state: .thinking, subtitles: Subtitles(you: you, status: "Consultando la web"), followUpProgress: 0)
-                case ..<12:
-                    let words = her.split(separator: " ")
-                    let shown = words.prefix(1 + Int((t - 7.5) * 4)).joined(separator: " ")
+                case ..<14:
+                    let shown = t < 11 ? first : her
                     self.conversationChanged(state: .speaking, subtitles: Subtitles(you: you, her: shown, status: "Hablando"), followUpProgress: 0)
-                case ..<16:
-                    let left = 16 - t
-                    self.conversationChanged(state: .followUp, subtitles: Subtitles(her: her, status: "Te escucho · \(Int(left.rounded(.up))) s"), followUpProgress: left / 4)
                 case ..<18:
+                    let left = 18 - t
+                    self.conversationChanged(state: .followUp, subtitles: Subtitles(her: her, status: "Te escucho · \(Int(left.rounded(.up))) s"), followUpProgress: left / 4)
+                case ..<20:
                     self.conversationChanged(state: .thinking, subtitles: Subtitles(you: "mándale a Pablo el resumen de hoy", status: "Con tu correo", flavor: .mail), followUpProgress: 0)
                 default:
-                    let left = 22 - t
+                    let left = 24 - t
                     let card = Card(kind: .confirm, title: "Enviar correo a Pablo", detail: "Asunto: Resumen de hoy · Hola Pablo, te paso lo que hemos visto…")
                     self.conversationChanged(state: .followUp, subtitles: Subtitles(her: "Lo tengo listo para Pablo. ¿Lo envío?", status: "¿Lo hago? · \(Int(left.rounded(.up))) s", card: card), followUpProgress: left / 4)
                 }
@@ -246,7 +246,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
             DispatchQueue.main.async { self?.handleInputLevel(db) }
         }
         audio.onOutputLevel = { [weak self] db in
-            DispatchQueue.main.async { self?.orb.outputLevel = AudioIO.level(db) }
+            DispatchQueue.main.async { self?.light.outputLevel = AudioIO.level(db) }
         }
         do {
             try audio.start()
@@ -258,7 +258,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     }
 
     private func handleInputLevel(_ db: Double) {
-        orb.inputLevel = AudioIO.level(db)
+        light.inputLevel = AudioIO.level(db)
         controller.audioLevel(db: db, at: now)
     }
 
@@ -293,7 +293,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     func stopNow() { controller.manualStop(at: now) }
     func reconnect() { bridge.restart() }
 
-    private func orbTapped() {
+    private func islandTapped() {
         switch controller.state {
         case .idle: controller.manualListen(at: now)
         case .listening: controller.manualRelease(at: now)
@@ -481,8 +481,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.flushAnnouncements() }
             }
         }
-        orb.mode = state
-        orb.ring = followUpProgress
+        light.mode = state
+        light.ring = followUpProgress
         if islandModel.state != state { islandModel.state = state }
         if islandModel.subtitles != subtitles { islandModel.subtitles = subtitles }
         let label: String

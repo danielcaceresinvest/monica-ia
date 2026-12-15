@@ -23,10 +23,10 @@ describe('command lines in the settings', () => {
 describe('demo', () => {
   it('goes through every state in 22 seconds', () => {
     const states = new Set<string>();
-    for (let t = 0; t < 22; t += 0.25) states.add(demoFrame(t).state);
+    for (let t = 0; t < 24; t += 0.25) states.add(demoFrame(t).state);
     expect([...states].sort()).toEqual(['followUp', 'idle', 'listening', 'speaking', 'thinking']);
-    expect(demoFrame(20).subtitles.card?.kind).toBe('confirm');
-    expect(demoFrame(22).state).toBe('idle');
+    expect(demoFrame(21).subtitles.card?.kind).toBe('confirm');
+    expect(demoFrame(24).state).toBe('idle');
   });
 
   it('wobbles between 0 and 1', () => {
