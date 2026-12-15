@@ -21,6 +21,8 @@ export interface CerebroStatus {
   ready: boolean;
   /** The model is set on Mónica's own agent, where it wins over OpenClaw's default. */
   pinned: boolean;
+  /** The models OpenClaw turns to when that one fails. */
+  fallbacks: string[];
   /** Providers that already have credentials. */
   providers: string[];
 }

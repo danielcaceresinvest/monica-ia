@@ -116,7 +116,7 @@ if (first === '--version') {
   const provider = model?.split('/')[0];
   const usable = model && (state.providers.includes(provider) || model.startsWith('fake/'));
   if (has('--check')) code = usable ? 0 : 1;
-  else out({ configPath: '/fake/openclaw.json', resolvedDefault: model, modelConfig: { defaultSource: pinned ? 'agent' : 'defaults' }, auth: { providers: state.providers.map((provider) => ({ provider })) } });
+  else out({ configPath: '/fake/openclaw.json', resolvedDefault: model, fallbacks: pinned ? [] : (state.fallbacks ?? []), modelConfig: { defaultSource: pinned ? 'agent' : 'defaults' }, auth: { providers: state.providers.map((provider) => ({ provider })) } });
 } else if (first === 'models' && second === 'list') {
   const provider = value('--provider');
   const models = state.providers.includes(provider) ? (CATALOG[provider] ?? []) : [];
@@ -142,9 +142,9 @@ if (first === '--version') {
     : state.staleKey && state.lastKey === state.staleKey
       ? '401 User not found.'
       : state.limited
-        ? '429 Rate limit exceeded'
+        ? '429 Rate limit exceeded: free-models-per-day'
         : (state.down ?? []).includes(model)
-          ? '503 Provider returned error'
+          ? `429 Provider returned error\n${model} is temporarily rate-limited upstream. Please retry shortly`
           : null;
   if (problem) {
     process.stderr.write(`[openclaw] Reason: No text output returned for model "${model}": ${problem}\n`);

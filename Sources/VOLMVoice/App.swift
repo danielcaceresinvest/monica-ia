@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VOLMVoiceCore
 
 @main
 struct VOLMVoiceApp: App {
@@ -22,6 +23,18 @@ struct VOLMVoiceApp: App {
             Divider()
             Toggle("Modo clase (pantalla grande)", isOn: Binding(get: { model.stageOpen }, set: { _ in model.toggleStage() }))
             Divider()
+            Menu(model.modelMenu.label) {
+                if model.modelMenu.connected {
+                    ForEach(model.modelMenu.main) { modelChoice($0) }
+                    if !model.modelMenu.more.isEmpty {
+                        Divider()
+                        Menu("Más modelos gratis") { ForEach(model.modelMenu.more) { modelChoice($0) } }
+                    }
+                } else {
+                    Button("Entrar con OpenRouter para elegir…") { model.openCerebro() }
+                }
+            }
+            .disabled(!model.modelMenu.known || model.modelMenu.switching != nil)
             Button("Reconectar con OpenClaw") { model.reconnect() }
             Button("Cerebro de Mónica…") { model.openCerebro() }
             Button("Ajustes…") { model.openSettings() }
@@ -33,6 +46,11 @@ struct VOLMVoiceApp: App {
         } label: {
             Image(systemName: "waveform.circle")
         }
+    }
+
+    /// One model in the «Modelo» menu, ticked when it is the one in use.
+    private func modelChoice(_ entry: ModelMenu.Entry) -> some View {
+        Toggle(entry.label, isOn: Binding(get: { entry.checked }, set: { _ in model.chooseModel(entry.id) }))
     }
 }
 

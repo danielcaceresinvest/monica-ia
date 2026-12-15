@@ -41,9 +41,7 @@ public enum Brains {
               summary: "Te creas una cuenta gratis en OpenRouter (con Google, GitHub o tu correo) y Mónica usa sus modelos gratuitos. Cada pregunta gasta una petición, o varias si tiene que buscar algo o usar otras herramientas.",
               cost: "Gratis, 50 peticiones al día", privacy: "Los proveedores gratuitos pueden guardar lo que preguntas", speed: "Variable",
               tools: "Según el modelo",
-              // All of them can use tools. Best first, weighing how often each one is up.
-              suggested: ["openrouter/nvidia/nemotron-3.5-super-vl:free", "openrouter/meta/muse-ember-1.1:free",
-                          "openrouter/google/gemma-4-31b-it:free", "openrouter/z-ai/glm-5.3:free", openRouterFree],
+              suggested: FreeModels.recommended.map(\.id) + [openRouterFree],
               featured: true, button: "Entrar con OpenRouter"),
         Brain(id: "groq", label: "Groq", provider: "groq", access: .key,
               summary: "Modelos abiertos en servidores muy rápidos, ideal para hablar. La cuota gratuita basta para el uso diario.",
@@ -105,8 +103,10 @@ public enum Brains {
     /// Asks one model one short question, without the Gateway, to see that it answers. This replaces
     /// `openclaw models scan`, which tries every free model: more than a dozen of the 50 requests a day
     /// that OpenRouter gives for free, gone before the first question.
+    /// It asks for some thinking, as a real turn does: without `--thinking` OpenClaw turns it off here,
+    /// and several free models refuse that.
     public static func tryModelArgs(_ model: String) -> [String] {
-        ["infer", "model", "run", "--local", "--model", model, "--prompt", "Responde solo: hola", "--json"]
+        ["infer", "model", "run", "--local", "--thinking", "low", "--model", model, "--prompt", "Responde solo: hola", "--json"]
     }
 
     public enum AccountProblem: Sendable { case unauthorized, limit }
@@ -116,7 +116,9 @@ public enum Brains {
         let text = stdout + "\n" + stderr
         func has(_ pattern: String) -> Bool { text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
         if has(#"\b401\b|No API key found"#) { return .unauthorized }
-        if has(#"\b429\b|rate.?limit"#) { return .limit }
+        // «429 Provider returned error … temporarily rate-limited upstream» is that model being busy, not
+        // this account running out: that one says «Rate limit exceeded: free-models-per-day».
+        if has(#"free-models-per-|rate limit exceeded"#) { return .limit }
         return nil
     }
 

@@ -31,6 +31,7 @@ import { PushToTalk, pttKey } from './pushToTalk';
 import { restoreSession } from './sessionRestore';
 import { type Settings, SettingsStore, StateStore } from './settings';
 import { SpeechOut } from './speechOut';
+import { type ModelState, modelName, switchedText } from './freeModels';
 import { TrayMenu } from './tray';
 import { Updater } from './updates';
 
@@ -83,6 +84,9 @@ export class AppModel implements ConversationEffects {
   /** The audio page is loaded and can play; until then (or after a crash) sentences finish at once. */
   private audioReady = false;
   private tray: TrayMenu | null = null;
+  /** The «Modelo» menu. */
+  private brainModels: ModelState = { known: false, connected: false, current: null, offered: null, switching: null };
+  private modelTimer: NodeJS.Timeout | null = null;
   private ticker: NodeJS.Timeout | null = null;
   private briefingTimer: NodeJS.Timeout | null = null;
   private currentPrompt: number | null = null;
@@ -202,6 +206,7 @@ export class AppModel implements ConversationEffects {
       setPushToTalk: (on) => this.updatePrefs({ pushToTalk: on }),
       setLaunchAtLogin: (on) => this.setLaunchAtLogin(on),
       toggleStage: () => this.ui?.toggleStage(),
+      chooseModel: (id) => void this.chooseModel(id),
       reconnect: () => this.bridge.restart(),
       openSettings: () => (this.ui ? this.ui.openSettings() : void shell.openPath(this.store.file)),
       openCerebro: () => this.ui?.openCerebro(),
@@ -225,6 +230,11 @@ export class AppModel implements ConversationEffects {
     this.createAudioWindow();
     this.bridge.start();
     this.setupTimer = setTimeout(() => void this.offerSetup(), 8000);
+    // Free models come and go: look again a few times a day.
+    this.modelTimer = setTimeout(() => {
+      void this.refreshModels();
+      this.modelTimer = setInterval(() => void this.refreshModels(), 6 * 3600_000);
+    }, 5000);
     this.ticker = setInterval(() => this.controller.tick(now()), 100);
     this.briefingTimer = setInterval(() => this.checkBriefing(), 30_000);
     this.updateHotkey();
@@ -235,6 +245,7 @@ export class AppModel implements ConversationEffects {
     if (this.ticker) clearInterval(this.ticker);
     if (this.briefingTimer) clearInterval(this.briefingTimer);
     if (this.setupTimer) clearTimeout(this.setupTimer);
+    if (this.modelTimer) clearTimeout(this.modelTimer);
     if (this.updateTimer) clearTimeout(this.updateTimer);
     this.updater.cancel();
     // Late events from the bridge, the engine or the audio window must not touch what is going away.
@@ -367,6 +378,32 @@ export class AppModel implements ConversationEffects {
   brainChanged(): void {
     this.setNotice('openclaw', null);
     this.bridge.restart();
+    void this.refreshModels();
+  }
+
+  /** Asks OpenClaw for the model in use and OpenRouter for the free ones, for the «Modelo» menu. */
+  private async refreshModels(): Promise<void> {
+    const { model, connected } = await this.cerebro.current();
+    const offered = connected ? await this.cerebro.freeModels() : null;
+    // A change of model started meanwhile knows better.
+    if (this.quitting || this.brainModels.switching) return;
+    this.brainModels = { known: true, connected, current: model, offered, switching: null };
+    this.refreshTray();
+  }
+
+  /** The «Modelo» menu: changes to another free model if it answers, and says how it went. */
+  private async chooseModel(id: string): Promise<void> {
+    if (this.brainModels.switching || id === this.brainModels.current) return this.refreshTray();
+    this.brainModels = { ...this.brainModels, switching: id };
+    this.refreshTray();
+    this.logger.write(`model: changing to ${modelName(id, this.brainModels.offered)}`);
+    const result = await this.cerebro.apply({ brain: 'openrouter-free', model: id }, () => {});
+    if (this.quitting) return;
+    const text = switchedText(result.ok, result.message, id, this.brainModels);
+    this.brainModels = { ...this.brainModels, current: result.status?.model ?? this.brainModels.current, switching: null };
+    this.refreshTray();
+    this.logger.write(`model: ${result.message}`);
+    if (!this.controller.announce(text, now())) this.pendingAnnouncements.push(text);
   }
 
   // MARK: - Models and engine
@@ -570,6 +607,7 @@ export class AppModel implements ConversationEffects {
       setPushToTalk: () => {},
       setLaunchAtLogin: () => {},
       toggleStage: () => this.ui?.toggleStage(),
+      chooseModel: () => {},
       reconnect: () => {},
       openSettings: () => this.ui?.openSettings(),
       openCerebro: () => this.ui?.openCerebro(),
@@ -676,6 +714,7 @@ export class AppModel implements ConversationEffects {
       pushToTalkLabel: pttKey(this.prefs.pushToTalkKey).label,
       launchAtLogin: this.launchAtLogin(),
       stageOpen: this.ui?.stageOpen() ?? false,
+      model: this.brainModels,
       update: this.updater.state.kind === 'available' || this.updater.state.kind === 'downloading' ? this.updater.state.release.version : null,
     });
   }

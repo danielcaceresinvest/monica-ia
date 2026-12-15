@@ -106,7 +106,7 @@ La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz.
 - «Mónica, ¿qué tiempo hace en Sevilla?» — la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Desde el menú: hablar ahora, pausar la escucha, reconectar con OpenClaw, elegir el cerebro (el modelo), modo clase (ventana grande para proyector) y buscar actualizaciones.
+- Desde el menú: hablar ahora, pausar la escucha, elegir el modelo gratis con el que piensa (menú › Modelo), reconectar con OpenClaw, abrir Cerebro de Mónica, modo clase (ventana grande para proyector) y buscar actualizaciones.
 
 Opciones de arranque: `--demo` recorre todos los estados sin micrófono ni OpenClaw, `--stage` abre el modo clase, `--cerebro` la ventana del modelo y `--update` la de actualizaciones.
 

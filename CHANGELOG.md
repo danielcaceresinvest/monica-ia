@@ -4,6 +4,10 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+### Añadido
+
+- **Elegir el modelo desde el menú de Mónica**: «Modelo», en la barra de menús del Mac y en la bandeja de Windows y Linux, con los modelos gratis de OpenRouter. Arriba salen los recomendados y «Automático»; el resto, en «Más modelos gratis». Antes de cambiar, Mónica comprueba que el modelo contesta, y luego dice en voz alta con cuál piensa. Si no contesta, sigue con el que tenías. La lista sale de OpenRouter, así que los modelos nuevos aparecen solos; si algún día hay un DeepSeek gratis, irá el primero.
+
 ### Cambiado
 
 - **Todos los cerebros son gratis.** La ventana Cerebro de Mónica tiene un solo botón principal, **Entrar con OpenRouter**. En «Avanzado» quedan Ollama, Groq y Gemini.
@@ -18,6 +22,8 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 - Mónica ya no se queda callada cuando el modelo falla, por ejemplo porque se ha acabado el cupo gratis del día: te dice que no le ha llegado respuesta.
 - Elegir un cerebro no servía de nada si el agente de Mónica tenía un modelo propio en OpenClaw (`agents.entries.main.model`): la ventana enseñaba el elegido y contestaba el otro. Ahora enseña el que contesta de verdad y, al elegir uno, quita el que estaba fijado.
+- Al entrar con OpenRouter, Mónica descartaba sin motivo los modelos gratis que siempre razonan antes de contestar, como Muse Ember.
+- Si un modelo gratis está saturado, Mónica ya no dice que se ha acabado el cupo del día.
 - Si el acceso guardado de OpenRouter deja de valer, Mónica vuelve a abrir el inicio de sesión.
 - Mónica vuelve a contestar después de 30 días sin usarla. OpenClaw archiva las conversaciones que llevan ese tiempo paradas y rechaza todo lo que se les envía; Mónica decía «No he podido completarlo» a cada pregunta, con cualquier modelo. Ahora recupera la conversación, con su historial, y repite la pregunta sola.
 - El log dice por qué OpenClaw rechaza una pregunta. Antes solo ponía `Internal error`.

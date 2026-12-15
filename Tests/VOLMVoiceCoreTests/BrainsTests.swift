@@ -83,7 +83,9 @@ import Testing
             Brains.accountProblem(stdout: "", stderr: "No text output returned for provider \"openrouter\" model \"x\": \(reason)")
         }
         #expect(said("401 User not found..") == .unauthorized)
-        #expect(said("429 Rate limit exceeded") == .limit)
+        #expect(said("429 Rate limit exceeded: free-models-per-day") == .limit)
+        // Seen with Gemma: that model is busy, and the account still has requests left.
+        #expect(said("429 Provider returned error\ngoogle/gemma-4-31b-it:free is temporarily rate-limited upstream.") == nil)
         #expect(said("503 Provider returned error") == nil)
         let (verifier, challenge) = OpenRouterSignIn.pkce()
         #expect(verifier.count == 43 && challenge.count == 43 && !verifier.contains("="))

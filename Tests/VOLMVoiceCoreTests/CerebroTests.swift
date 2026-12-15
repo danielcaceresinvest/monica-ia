@@ -39,7 +39,8 @@ struct CerebroTests {
         }
         let env = environment(ollama: ollama, daemon: daemon)
         let cli = OpenClawCLI(executable: node!, prefix: [fake.path], environment: env)
-        return CerebroService(locate: { cli }, openURL: openURL, exchange: exchange, gatewayWait: .zero)
+        return CerebroService(locate: { cli }, openURL: openURL, exchange: exchange,
+                              catalog: { throw URLError(.notConnectedToInternet) }, gatewayWait: .zero)
     }
 
     func saved() throws -> [String: Any] {
@@ -197,6 +198,23 @@ struct CerebroTests {
         let noKey = await s.apply(brain: "gemini", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
         #expect(!noKey.ok && noKey.message.contains("clave"))
         #expect(await s.models("groq").contains("groq/openai/gpt-oss-120b"))
+    }
+
+    @Test func changesToTheFreeModelPickedInTheMenu() async throws {
+        let ultra = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+        let s = try service(state: ["configured": true, "model": Self.best, "providers": ["openrouter"], "calls": [],
+                                    "fallbacks": [Self.second, "openrouter/free"], "down": [Self.second]])
+        let current = await s.current()
+        #expect(current.model == Self.best && current.connected)
+        let busy = await s.apply(brain: "openrouter-free", key: nil, model: Self.second, acceptRisk: false, onLine: { _ in })
+        #expect(!busy.ok && busy.message.hasPrefix("Muse Ember 1.1 no contesta ahora mismo."), "\(busy.message)")
+        let paid = await s.apply(brain: "openrouter-free", key: nil, model: "openrouter/deepseek/deepseek-v4.1-flash", acceptRisk: false, onLine: { _ in })
+        #expect(!paid.ok)
+        #expect(try saved()["model"] as? String == Self.best)
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: ultra, acceptRisk: false, onLine: { _ in })
+        #expect(result.ok, "\(result.message)")
+        #expect(result.status?.model == ultra)
+        #expect(!((try saved()["calls"] as? [String]) ?? []).contains { $0.hasPrefix("models fallbacks") })
     }
 
     // Found on a real Mac: every brain chosen was ignored, because the agent had a model of its own.
