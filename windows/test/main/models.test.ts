@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { ModelManager, VOICES, extractTarBz2, findVoice, isInstalled, type ModelSpec } from '../../src/main/models';
+import { ModelManager, VOICES, extractTarBz2, findVoice, isInstalled, voiceMeanwhile, type ModelSpec } from '../../src/main/models';
 
 const spec: ModelSpec = { folder: 'tiny-model', url: 'https://example.test/tiny-model.tar.bz2', files: ['a.onnx', 'tokens.txt'], sizeMB: 1, license: 'test' };
 
@@ -47,9 +47,24 @@ describe('model manager', () => {
     await expect(manager.ensure(spec)).rejects.toThrow(/HTTP 404/);
   });
 
-  it('has a default female Spanish voice', () => {
+  it('speaks with her own voice unless told otherwise', () => {
     expect(findVoice('desconocida')).toBe(VOICES[0]);
-    expect(VOICES[0]).toMatchObject({ id: 'sharvard-f', speaker: 1 });
+    expect(VOICES[0]).toMatchObject({ id: 'monica', kind: 'monica' });
+  });
+
+  it('borrows a voice that is already there while another one downloads', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'volm-models-'));
+    const install = (id: string) => {
+      for (const f of findVoice(id).model.files) {
+        fs.mkdirSync(path.dirname(path.join(root, findVoice(id).model.folder, f)), { recursive: true });
+        fs.writeFileSync(path.join(root, findVoice(id).model.folder, f), 'ok');
+      }
+    };
+    expect(voiceMeanwhile(root, findVoice('monica'))).toBe(null);
+    install('sharvard-f');
+    expect(voiceMeanwhile(root, findVoice('monica'))?.id).toBe('sharvard-f');
+    install('monica');
+    expect(voiceMeanwhile(root, findVoice('monica'))).toBe(null);
   });
 });
 

@@ -53,7 +53,7 @@ canvas.light {
 .her .slot-body {
   font-size: calc(var(--unit) * 0.52);
   font-weight: 500;
-  max-height: calc(5 * 1.3em);
+  max-height: calc(5 * 1.3em + 2 * var(--air));
 }
 
 .card-slot {

@@ -25,16 +25,16 @@ struct StageView: View {
                     if !vm.subtitles.you.isEmpty {
                         YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: unit * 0.32)
                             .frame(width: column)
-                            .transition(.litOut)
+                            .transition(.split)
                     }
                     if !vm.subtitles.her.isEmpty {
                         HerWords(words: vm.herWords.words, size: unit * 0.52, weight: .medium, lines: 5)
                             .frame(width: column)
-                            .transition(.litOut)
+                            .transition(.split)
                     }
                     if let card = vm.subtitles.card {
                         CardView(card: card, width: min(column, unit * 8), scale: max(1, unit / 42), onAnswer: onAnswer)
-                            .transition(.lit)
+                            .transition(.focus)
                     }
                     StatusLine(subtitles: vm.subtitles, state: vm.state, size: unit * (alone ? 0.46 : 0.22))
                 }
@@ -135,7 +135,31 @@ struct SettingsView: View {
             slider("Espera un «¿lo hago?»", $model.prefs.confirmSeconds, 8...40, step: 1, unit: " s")
 
             Divider()
-            Text("Luz").font(.headline)
+            Text("Voz").font(.headline)
+            row("Voz de Mónica") {
+                Picker("", selection: $model.prefs.ownVoice) {
+                    Text("Mónica").tag(true)
+                    Text("Siri").tag(false)
+                }
+                .labelsHidden()
+                .fixedSize()
+                if let progress = model.voiceDownload {
+                    Text("Descargando · \(Int(progress * 100)) %").foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+
+            Divider()
+            Text("Forma y luz").font(.headline)
+            // Around the Dynamic Island of a MacBook Pro there is nothing to choose.
+            if model.islandShapes.count > 1 {
+                row("Mónica aparece en") {
+                    Picker("", selection: Binding(get: { model.islandShape }, set: { model.prefs.shape = $0 })) {
+                        ForEach(model.islandShapes, id: \.self) { Text($0 == .island ? "Isla dinámica" : "Notch dinámico").tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
             slider("Calma", $model.prefs.viscosity, 0...1, step: 0.01, unit: "")
             slider("Oleaje", $model.prefs.turbulence, 0...1, step: 0.01, unit: "")
             slider("Reacción a la voz", $model.prefs.reaction, 0.3...2, step: 0.01, unit: "")

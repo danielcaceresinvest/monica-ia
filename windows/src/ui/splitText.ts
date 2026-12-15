@@ -1,10 +1,10 @@
-// Words that light up one by one: yours as they are heard, hers as she says them.
+// Text that comes into focus word by word: yours as it is heard, hers as she says it.
 import { WordTrack } from '../core/wordTrack';
 
 const seconds = () => performance.now() / 1000;
 
-/** The text inside a slot. The whole of it takes its place at once, so nothing moves while it lights. */
-export class LitText {
+/** The text inside a slot. The whole of it takes its place at once, so nothing moves while it comes in. */
+export class SplitText {
   private readonly track: WordTrack;
   private line = document.createElement('div');
   private text = '';
@@ -24,25 +24,27 @@ export class LitText {
     this.text = text;
     this.track.update(text, seconds());
     clearTimeout(this.timer);
-    // Gone: the words stay as they are, for the block to fade out with.
-    if (!text) return;
+    if (!text) return this.leave();
     if (fresh) this.startOver();
     const before = this.body.offsetHeight;
     const left = this.left();
     const { words } = this.track;
-    while (this.line.children.length > words.length) this.line.lastElementChild!.remove();
+    while (this.line.children.length > words.length) {
+      // With it goes the space that followed.
+      this.line.lastChild!.remove();
+      this.line.lastChild!.remove();
+    }
     words.forEach((word, i) => {
-      const shown = `${word.text} `;
       const old = this.line.children[i];
       // One of yours can be corrected in place; a different one of hers belongs to another answer.
-      if (old && (this.kind === 'heard' || old.textContent === shown)) {
-        if (old.textContent !== shown) old.textContent = shown;
+      if (old && (this.kind === 'heard' || old.textContent === word.text)) {
+        if (old.textContent !== word.text) old.textContent = word.text;
         return;
       }
       const span = document.createElement('span');
-      span.textContent = shown;
+      span.textContent = word.text;
       if (old) old.replaceWith(span);
-      else this.line.append(span);
+      else this.line.append(span, ' ');
     });
     const glide = { duration: 320, easing: 'cubic-bezier(0.25, 1, 0.5, 1)' };
     const after = this.body.offsetHeight;
@@ -50,7 +52,7 @@ export class LitText {
     // Centred text makes room for each new word: the ones already there slide over instead of jumping.
     const now = this.left();
     if (left !== null && now !== null) this.line.animate([{ translate: `${left - now}px` }, { translate: '0px' }], { ...glide, composite: 'add' });
-    this.light();
+    this.advance();
   }
 
   /** Where the text starts, while it takes a single line. */
@@ -62,33 +64,41 @@ export class LitText {
 
   private startOver(): void {
     this.line = document.createElement('div');
-    this.line.className = 'lit-text';
+    this.line.className = 'split-text';
     this.body.replaceChildren(this.line);
     this.body.classList.remove('is-long');
   }
 
-  /** She stopped speaking: light whatever the estimate left waiting. */
+  /** The words go, first to last, while their block closes. */
+  private leave(): void {
+    const words = [...this.line.children] as HTMLElement[];
+    words.forEach((word, i) => word.style.setProperty('--turn', (i / words.length).toFixed(3)));
+    this.line.classList.add('is-leaving');
+  }
+
+  /** She stopped speaking: bring in whatever the estimate left waiting. */
   finish(): void {
     if (!this.text) return;
     this.track.finish(seconds());
-    this.light();
+    this.advance();
   }
 
-  /** Lights the words whose time has come and waits for the next one. */
-  private light = (): void => {
+  /** Brings in the words whose time has come and waits for the next one. */
+  private advance = (): void => {
     clearTimeout(this.timer);
     const now = seconds();
     const { words } = this.track;
     const next = words.findIndex((w) => w.start > now);
-    const lit = next < 0 ? words.length : next;
-    for (let i = 0; i < lit; i++) this.line.children[i].classList.add('is-lit');
-    if (next >= 0) this.timer = window.setTimeout(this.light, (words[next].start - now) * 1000 + 4);
+    const count = next < 0 ? words.length : next;
+    for (let i = 0; i < count; i++) this.line.children[i].classList.add('is-in');
+    if (next >= 0) this.timer = window.setTimeout(this.advance, (words[next].start - now) * 1000 + 4);
 
-    // Keep the newest lit word in view.
+    // Keep the newest word in view.
     const style = getComputedStyle(this.body);
     const height = parseFloat(style.lineHeight);
-    const last = this.line.children[Math.max(0, lit - 1)] as HTMLElement;
-    const up = Math.max(0, Math.round(last.offsetTop / height) + 1 - Math.round(parseFloat(style.maxHeight) / height));
+    const room = parseFloat(style.maxHeight) - 2 * parseFloat(style.paddingTop);
+    const last = this.line.children[Math.max(0, count - 1)] as HTMLElement;
+    const up = Math.max(0, Math.round(last.offsetTop / height) + 1 - Math.round(room / height));
     this.line.style.setProperty('--up', String(up));
     this.body.classList.toggle('is-long', up > 0);
   };

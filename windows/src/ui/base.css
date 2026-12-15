@@ -37,9 +37,8 @@ body {
   display: block;
 }
 
-/* A block of text. It leaves the way it came: it shines for a moment and dissolves, then its room closes. */
+/* A block that comes and goes: its content leaves, then its room closes. */
 .slot {
-  --glow: rgba(165, 200, 255, 0.85);
   display: grid;
   grid-template-rows: 1fr;
   margin-bottom: var(--gap, 8px);
@@ -50,27 +49,19 @@ body {
 }
 
 .slot-body {
+  --air: 0.8em;
   min-height: 0;
   overflow: hidden;
-  /* The glow needs air around the words, or the block's edges would cut it. */
-  padding: 0 14px;
-  margin: 0 -14px;
-  text-shadow: 0 0 0 transparent;
+  /* Words out of focus need air around them, or the block's edges would cut them. */
+  padding: var(--air) 1em;
+  margin: calc(var(--air) * -1) -1em;
   mask-image: linear-gradient(transparent, #000 var(--edge));
-  transition:
-    opacity 520ms ease-in-out,
-    text-shadow 520ms ease-out;
 }
 
 .slot.is-hidden {
   grid-template-rows: 0fr;
   margin-bottom: 0;
   transition-delay: 300ms;
-}
-
-.slot.is-hidden .slot-body {
-  opacity: 0;
-  text-shadow: 0 0 22px var(--glow);
 }
 
 /* Text that does not fit rolls up after the word being said, and the lines that leave dissolve. */
@@ -81,14 +72,11 @@ body {
 }
 
 .slot-body.is-long {
-  --edge: 1.2em;
-  transition:
-    opacity 520ms ease-in-out,
-    text-shadow 520ms ease-out,
-    --edge 500ms ease-in-out;
+  --edge: calc(var(--air) + 1.2em);
+  transition: --edge 500ms ease-in-out;
 }
 
-.lit-text {
+.split-text {
   --up: 0;
   position: relative;
   transform: translateY(calc(var(--up) * -1lh));
@@ -98,12 +86,8 @@ body {
 .you .slot-body {
   font-family: var(--grotesk);
   color: var(--silver);
-  max-height: calc(2 * 1.35em);
+  max-height: calc(2 * 1.35em + 2 * var(--air));
   line-height: 1.35;
-}
-
-.you {
-  --glow: rgba(222, 230, 237, 0.8);
 }
 
 .you.is-past {
@@ -113,47 +97,38 @@ body {
 .her .slot-body {
   font-family: var(--grotesk);
   color: var(--paper);
-  max-height: calc(4 * 1.3em);
+  max-height: calc(4 * 1.3em + 2 * var(--air));
   line-height: 1.3;
 }
 
-/* Every word has its place from the start and fades in out of the light: yours as they are heard, hers
-   as she says them. Each fade outlasts the gap between words, so they come in as one soft wave. */
-.lit-text span {
+/* Every word has its place from the start and comes into focus as it rises to it: yours as they are heard,
+   hers as she says them. Each one outlasts the gap to the next, so they arrive as one soft wave. */
+.split-text span {
+  display: inline-block;
   opacity: 0;
+  filter: blur(0.6em);
+  translate: 0 0.5em;
+  transition: 720ms cubic-bezier(0.165, 0.84, 0.44, 1);
+  transition-property: opacity, filter, translate;
 }
 
-.lit-text .is-lit {
+.split-text .is-in {
   opacity: 1;
-  animation: lit 780ms cubic-bezier(0.35, 0, 0.3, 1);
+  filter: blur(0);
+  translate: 0;
 }
 
-@keyframes lit {
-  from {
-    opacity: 0;
-    color: #fff;
-    text-shadow: 0 0 4px transparent;
-  }
-  45% {
-    opacity: 0.9;
-    color: #fff;
-    text-shadow: 0 0 16px var(--glow);
-  }
-  to {
-    text-shadow: 0 0 10px transparent;
-  }
+/* They leave the same way, upwards, first to last. */
+.split-text.is-leaving span {
+  opacity: 0;
+  filter: blur(0.5em);
+  translate: 0 -0.4em;
+  transition: 340ms cubic-bezier(0.4, 0, 0.8, 0.6) calc(var(--turn) * 160ms);
+  transition-property: opacity, filter, translate;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .lit-text .is-lit {
-    animation-name: plain;
-  }
-
-  @keyframes plain {
-    from {
-      opacity: 0;
-    }
-  }
+.split-text.is-leaving span:not(.is-in) {
+  transition: none;
 }
 
 .status {
@@ -164,21 +139,43 @@ body {
   font-family: var(--grotesk);
   color: rgba(229, 225, 215, 0.78);
   white-space: nowrap;
-  overflow: hidden;
-}
-
-.status {
-  --glow: rgba(165, 200, 255, 0.85);
 }
 
 .status-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Another status fades in like the words do; the seconds counting down do not. */
+/* Another status comes in like the words do; the seconds counting down do not. */
 .status.is-new > * {
-  animation: lit 780ms cubic-bezier(0.35, 0, 0.3, 1);
+  animation: focus 720ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+@keyframes focus {
+  from {
+    opacity: 0;
+    filter: blur(0.6em);
+    translate: 0 0.5em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-text span,
+  .split-text.is-leaving span {
+    filter: none;
+    translate: 0;
+  }
+
+  .status.is-new > * {
+    animation-name: appear;
+  }
+
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
 }
 
 .flavor {
@@ -189,6 +186,14 @@ body {
 .card-slot .slot-body {
   padding: 0;
   margin: 0;
+  transition:
+    opacity 420ms ease,
+    filter 420ms ease;
+}
+
+.card-slot.is-hidden .slot-body {
+  opacity: 0;
+  filter: blur(8px);
 }
 
 .card {

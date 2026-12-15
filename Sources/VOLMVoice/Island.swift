@@ -20,8 +20,10 @@ final class IslandViewModel: ObservableObject {
     /// When each word lights up.
     private(set) var yourWords = WordTrack(.heard)
     private(set) var herWords = WordTrack(.spoken)
-    @Published var notchWidth: CGFloat = 0
-    @Published var notchHeight: CGFloat = 0
+    /// The screen's top edge and the shape she takes there.
+    @Published var top = ScreenTop(cutout: .none)
+    @Published var shape = IslandShape.island
+    var placement: ScreenTop.Placement { top.placement(shape) }
 
     private func followWords() {
         let now = Date.timeIntervalSinceReferenceDate
@@ -35,21 +37,21 @@ enum IslandMetrics {
     /// The panel never resizes; the island grows and shrinks inside it.
     static let panelSize = CGSize(width: 580, height: 480)
     static let openWidth: CGFloat = 430
-    /// At rest the island sits entirely behind the hardware notch, a little smaller so nothing peeks out.
-    static let restInsetWidth: CGFloat = 12
-    static let restInsetHeight: CGFloat = 3
+    static let textWidth: CGFloat = 362
     /// How high the light can reach.
     static let lightHeight: CGFloat = 148
     /// Opening bounces. Closing must not: any overshoot would pull the island in behind the notch.
-    /// It also waits for the words to fade.
+    /// It also waits for the words to leave.
     static let morph = Animation.spring(response: 0.48, dampingFraction: 0.72)
     static let close = Animation.smooth(duration: 0.42).delay(0.2)
     static let settle = Animation.spring(response: 0.36, dampingFraction: 0.86)
 }
 
-/// The shape that hangs from the top of the screen: small concave ears where it meets the edge,
-/// round convex corners at the bottom. Both radii animate.
-struct NotchShape: Shape {
+/// Her outline. The island is round on every corner. The notch hangs from the top of the screen: small
+/// concave ears where it meets the edge, round convex corners at the bottom. Both radii animate.
+struct IslandOutline: Shape {
+    let shape: IslandShape
+    /// Of the ears; the island has none.
     var topRadius: CGFloat
     var bottomRadius: CGFloat
 
@@ -59,6 +61,9 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if shape == .island {
+            return Path(roundedRect: rect, cornerRadius: max(0, min(bottomRadius, rect.height / 2, rect.width / 2)), style: .continuous)
+        }
         let t = max(0, min(topRadius, rect.width / 4, rect.height))
         let b = max(0, min(bottomRadius, rect.height / 2, (rect.width - 2 * t) / 2))
         var p = Path()
@@ -180,45 +185,43 @@ struct IslandView: View {
     }
 
     var body: some View {
-        let hasNotch = vm.notchHeight > 0
-        let barHeight = hasNotch ? vm.notchHeight : 0
-        let closedWidth = hasNotch ? max(40, vm.notchWidth - IslandMetrics.restInsetWidth) : 120
-        let closedHeight = hasNotch ? max(0, vm.notchHeight - IslandMetrics.restInsetHeight) : 0
+        let place = vm.placement
         let open = IslandViewModel.isOpen(vm.state)
-        let topRadius: CGFloat = open ? 12 : 7
-        let textWidth = IslandMetrics.openWidth - 2 * topRadius - 44
+        let floats = vm.shape == .island
+        let topRadius: CGFloat = floats ? 0 : open ? 12 : 7
+        let textWidth = IslandMetrics.textWidth
 
         VStack(spacing: 0) {
-            Color.clear.frame(height: open ? barHeight : closedHeight)
+            Color.clear.frame(height: open ? place.covered : place.restHeight)
             if open {
                 VStack(spacing: 8) {
                     if !vm.subtitles.you.isEmpty {
                         YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: 13)
                             .frame(width: textWidth)
-                            .transition(.litOut)
+                            .transition(.split)
                     }
                     if !vm.subtitles.her.isEmpty {
                         HerWords(words: vm.herWords.words, size: 17, lines: 4)
                             .frame(width: textWidth)
-                            .transition(.litOut)
+                            .transition(.split)
                     }
                     if let card = vm.subtitles.card {
                         CardView(card: card, width: textWidth, onAnswer: onAnswer)
                             .padding(.vertical, 2)
-                            .transition(.lit)
+                            .transition(.focus)
                     }
                     StatusLine(subtitles: vm.subtitles, state: vm.state, size: 11)
                         .frame(width: textWidth)
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, hasNotch ? 12 : 22)
+                .padding(.top, place.covered > 0 ? 12 : 22)
                 // Room at the bottom for the light to show without words on top.
                 .padding(.bottom, 52)
-                .transition(.lit)
+                .transition(.focus)
             }
         }
-        .frame(width: open ? IslandMetrics.openWidth : closedWidth)
+        .frame(width: open ? IslandMetrics.openWidth : place.restWidth)
         .background(alignment: .bottom) {
             // The light comes up from the lower edge, behind the words.
             LightView(model: light, active: open)
@@ -228,17 +231,22 @@ struct IslandView: View {
                 .allowsHitTesting(false)
         }
         .background(Color.black)
-        .clipShape(NotchShape(topRadius: topRadius, bottomRadius: open ? 32 : 11))
+        .clipShape(IslandOutline(shape: vm.shape, topRadius: topRadius, bottomRadius: open ? (floats ? 38 : 32) : (floats ? place.restHeight / 2 : 11)))
         .background(alignment: .top) {
-            // The resting shape is always there, so the island can never look smaller than the notch.
-            NotchShape(topRadius: 7, bottomRadius: 11)
-                .fill(Color.black)
-                .frame(width: closedWidth, height: closedHeight)
+            // The resting shape is always there, so she can never look smaller than the notch she hangs from.
+            if !floats {
+                IslandOutline(shape: .notch, topRadius: 7, bottomRadius: 11)
+                    .fill(Color.black)
+                    .frame(width: place.restWidth, height: place.restHeight)
+            }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+        .padding(.top, open ? place.openTop : place.restTop)
         .animation(vm.animation, value: open ? layoutKey : -1)
+        .opacity(open || !place.fades ? 1 : 0)
+        .animation(open ? .easeOut(duration: 0.12) : .easeIn(duration: 0.14).delay(0.5), value: open)
         .frame(width: IslandMetrics.panelSize.width, height: IslandMetrics.panelSize.height, alignment: .top)
     }
 }
@@ -262,7 +270,24 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Pins a fixed transparent panel to the top of the notch screen. The island animates inside it;
+private extension NSScreen {
+    /// What this screen's top edge is like.
+    var top: ScreenTop {
+        var panel: (width: Int, height: Int)?
+        if let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber, CGDisplayIsBuiltin(number.uint32Value) != 0 {
+            let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+            let modes = CGDisplayCopyAllDisplayModes(number.uint32Value, options) as? [CGDisplayMode] ?? []
+            // kDisplayModeNativeFlag: the panel's own pixels, whatever the resolution in use.
+            panel = modes.first { $0.ioFlags & 0x0200_0000 != 0 }.map { ($0.pixelWidth, $0.pixelHeight) }
+        }
+        var cutoutWidth: CGFloat = 0
+        if let left = auxiliaryTopLeftArea, let right = auxiliaryTopRightArea { cutoutWidth = max(0, right.minX - left.maxX) }
+        return ScreenTop(panel: panel, barHeight: safeAreaInsets.top, cutoutWidth: cutoutWidth,
+                         menuBarHeight: max(NSStatusBar.system.thickness, frame.maxY - visibleFrame.maxY))
+    }
+}
+
+/// Pins a fixed transparent panel to the top of the screen. The island animates inside it;
 /// the panel only takes clicks while the pointer is over the island itself.
 @MainActor
 final class IslandController {
@@ -290,21 +315,23 @@ final class IslandController {
         layout()
     }
 
-    private func screen() -> NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+    /// The shape picked in the settings, or nil for the one that suits the screen.
+    var chosenShape: IslandShape? {
+        didSet { if chosenShape != oldValue { layout() } }
     }
 
     func layout() {
-        guard let screen = screen() else { return }
-        let notchH = screen.safeAreaInsets.top
-        var notchW: CGFloat = 0
-        if let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea { notchW = max(0, r.minX - l.maxX) }
-        if vm.notchHeight != notchH { vm.notchHeight = notchH }
-        if vm.notchWidth != notchW { vm.notchWidth = notchW }
-        Log.write("island: notch \(notchW)x\(notchH) on \(screen.frame.size)")
-        let top = notchH > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
+        // The screen with a notch or an island, if there is one.
+        let screens = NSScreen.screens.map { ($0, $0.top) }
+        guard let (screen, top) = screens.first(where: { $0.1.cutout != .none }) ?? NSScreen.main.map({ ($0, $0.top) }) else { return }
+        let shape = top.shape(chosen: chosenShape)
+        if vm.top != top { vm.top = top }
+        if vm.shape != shape { vm.shape = shape }
+        Log.write("island: \(shape.rawValue) at \(top.cutout) on \(screen.frame.size)")
+        // Without a cutout to hide in, she stays below the menu bar.
+        let edge = top.cutout == .none ? screen.visibleFrame.maxY : screen.frame.maxY
         let size = IslandMetrics.panelSize
-        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height)
+        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: edge - size.height, width: size.width, height: size.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
@@ -330,9 +357,10 @@ final class IslandController {
     private func trackPointer() {
         keepOnScreen()
         let frame = panel.frame
-        let island = NSRect(x: frame.midX - islandSize.width / 2, y: frame.maxY - islandSize.height,
+        let place = vm.placement, open = IslandViewModel.isOpen(vm.state)
+        let island = NSRect(x: frame.midX - islandSize.width / 2, y: frame.maxY - (open ? place.openTop : place.restTop) - islandSize.height,
                             width: islandSize.width, height: islandSize.height)
-        let inside = island.contains(NSEvent.mouseLocation)
+        let inside = (open || !place.fades) && island.contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
     }
 }

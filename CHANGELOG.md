@@ -7,7 +7,10 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 ### Añadido
 
 - **Elegir el modelo desde el menú de Mónica**: «Modelo», en la barra de menús del Mac y en la bandeja de Windows y Linux, con los modelos gratis de OpenRouter. Arriba salen los recomendados y «Automático»; el resto, en «Más modelos gratis». Antes de cambiar, Mónica comprueba que el modelo contesta, y luego dice en voz alta con cuál piensa. Si no contesta, sigue con el que tenías. La lista sale de OpenRouter, así que los modelos nuevos aparecen solos; si algún día hay un DeepSeek gratis, irá el primero.
-- **Las palabras se encienden una a una.** Lo que dices aparece según lo oye Mónica, y su respuesta, al ritmo al que la dice. Cada palabra entra con un fundido suave e iluminado, y el texto se va igual. Si la respuesta no cabe, sube despacio siguiendo la voz, en lugar de cortarse de golpe.
+- **Mónica tiene voz propia**, natural y la misma en Mac, Windows y Linux. Es una mezcla de voces de Supertonic 3 hecha para ella: no imita a nadie. Funciona en tu ordenador, sin conexión y gratis. La primera vez se descarga (129 MB; en el Mac, 19 MB más para el motor). Mientras tanto habla con la voz que ya tuvieras: en el Mac, la de Siri. En Ajustes › Voz puedes volver a la de antes.
+- Lee bien las cifras: horas, fechas, euros, porcentajes, teléfonos, medidas, siglas y direcciones de correo.
+- **Isla dinámica o notch dinámico.** En Windows y Linux, Mónica aparece ahora en una isla que flota bajo el borde de la pantalla; en Ajustes › Forma puedes volver al notch. En un MacBook con notch eliges entre los dos. En el MacBook Pro con pantalla OLED sale siempre de su Dynamic Island, sin nada que elegir.
+- **Las palabras se enfocan una a una.** Lo que dices aparece según lo oye Mónica, y su respuesta, al ritmo al que la dice. Cada palabra entra desenfocada y sube hasta su sitio, y al irse hace lo mismo. Si la respuesta no cabe, sube despacio siguiendo la voz, en lugar de cortarse de golpe.
 - **Logo nuevo**: la ó de Mónica, con una gota por tilde, en la app, en la bandeja y en la barra de menús.
 
 ### Cambiado

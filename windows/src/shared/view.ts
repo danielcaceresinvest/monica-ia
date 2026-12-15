@@ -9,13 +9,17 @@ export interface ViewState {
   notice: string | null;
 }
 
+/** `island` floats under the top edge with every corner round; `notch` hangs from it. */
+export type Shape = 'island' | 'notch';
+
 export interface Levels {
   input: number;
   output: number;
 }
 
-/** The light's settings and the optional licensed font, as a file URL. */
+/** The island's shape, the light's settings and the optional licensed font, as a file URL. */
 export interface Look {
+  shape: Shape;
   viscosity: number;
   turbulence: number;
   reaction: number;

@@ -24,6 +24,13 @@ describe('word track', () => {
     expect(c - b).toBeCloseTo(9 / 15 + 0.16);
   });
 
+  it('gives a figure the time it takes to say', () => {
+    const track = new WordTrack('spoken');
+    track.update('Son las 17:30 ya.', 0);
+    const [, , c, d] = track.words.map((w) => w.start);
+    expect(d - c).toBeCloseTo('diecisiete treinta '.length / 15);
+  });
+
   it('catches up when the next sentence begins or she stops', () => {
     const track = new WordTrack('spoken');
     track.update('Una frase bastante larga.', 0);

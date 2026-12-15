@@ -15,7 +15,7 @@ Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de M
   - Instalado en Windows, con `openclaw` en el PATH (por ejemplo, con `npm install -g openclaw`).
   - Instalado dentro de **WSL**, con `openclaw` en el PATH de tu shell de Linux.
 - Micrófono permitido para apps de escritorio: Configuración › Privacidad y seguridad › Micrófono.
-- Unos 400 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (80 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
+- Unos 500 MB libres. En el primer arranque Mónica descarga el reconocimiento de voz (124 MB) y su voz (123 MB) en `%LOCALAPPDATA%\VOLM Voice\models`. Si tu usuario de Windows tiene tildes o eñes en el nombre, van a `C:\ProgramData\VOLM Voice\models`, porque las librerías de voz pueden no abrir esas rutas.
 
 ### Linux
 
@@ -93,7 +93,7 @@ Si OpenClaw no consigue instalar su servicio, la ventana dice por qué y Mónica
 - «Mónica, ¿qué tiempo hace en Sevilla?»: la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Mientras habláis, una isla negra cuelga del borde superior de la pantalla. Se ilumina desde abajo: plateada cuando hablas tú, azul cuando habla ella. Dentro aparece lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
+- Mientras habláis, una isla negra flota bajo el borde superior de la pantalla. Si prefieres que cuelgue del borde, como un notch, cámbialo en Ajustes › Forma. Se ilumina desde abajo: plateada cuando hablas tú, azul cuando habla ella. Dentro aparece lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
 - Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
 - **Modo clase**: una ventana grande que se ilumina con la voz, con subtítulos para proyectar. Un clic en la luz, y te escucha. Doble clic o F11 para pantalla completa; espacio para hablar.
@@ -109,7 +109,8 @@ Casi todo se cambia en **Ajustes…** (menú de la bandeja) y se aplica al momen
 
 | Campo | Para qué |
 | --- | --- |
-| `voice` | Voz de Mónica: `sharvard-f` (por defecto), `sharvard-m`, `davefx`, `miro`, `claude-mx`, `daniela-ar`. La nueva voz se descarga sola. |
+| `shape` | `island` (por defecto) o `notch`. |
+| `voice` | Voz de Mónica: `monica` (por defecto, la suya), `sharvard-f`, `sharvard-m`, `davefx`, `miro`, `claude-mx`, `daniela-ar`. La nueva voz se descarga sola. |
 | `voiceSpeed` | Velocidad de la voz (`1` normal, `1.1` algo más rápida). |
 | `pushToTalkKey` | Tecla que mantienes para hablar: `rctrl` (por defecto), `ralt`, `f8`…`f13`, `scrolllock`, `pause`, `insert`. |
 | `microphone` | Parte del nombre del micrófono si no quieres el predeterminado. |
@@ -125,11 +126,14 @@ Igual que en el Mac: `volm-voice://listen`, `volm-voice://stop`, `volm-voice://a
 | Modelo | Licencia |
 | --- | --- |
 | Reconocimiento: Kroko, español (streaming zipformer) | CC-BY-SA |
+| Voz `monica`: Supertonic 3, de Supertone | [BigScience OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3/blob/main/LICENSE), con restricciones de uso |
 | Voz `sharvard-f` / `sharvard-m` | CC BY 3.0 |
 | Voz `davefx` | CC0 |
 | Voz `miro` | CC BY-NC-SA 4.0 (solo uso no comercial) |
 | Voz `claude-mx` | Apache-2.0 |
 | Voz `daniela-ar` | CC BY-SA 4.0 |
+
+La voz de Mónica es una mezcla de las voces de Supertonic 3. La receta está en `src/engine/monicaVoice.ts` y, para el Mac, en `Resources/monica-voice.swift`; son los mismos números, así que suena igual en todas partes. El archivo de la voz se crea en tu ordenador al descargar el modelo.
 
 Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), el motor que los ejecuta. No forman parte de este repositorio.
 
@@ -137,9 +141,9 @@ Los modelos se descargan de las publicaciones de [sherpa-onnx](https://github.co
 
 - `src/core`: la lógica sin interfaz, portada de `Sources/VOLMVoiceCore`. Incluye la conversación, la palabra de activación, las intenciones, el filtro de eco, el troceo en frases, las tarjetas y el protocolo ACP.
 - `src/main`: el proceso principal de Electron. Contiene el puente con OpenClaw, los ajustes, la bandeja, los enlaces, la tecla para hablar y la descarga de modelos. Los modelos se descomprimen en JavaScript, en un hilo aparte, porque el `tar.exe` de Windows 10 no trae bzip2.
-- `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Piper.
+- `src/engine`: el motor de voz, un proceso aparte con sherpa-onnx. Reconoce en streaming con el modelo Kroko y sintetiza con Supertonic 3 (la voz de Mónica) o con Piper. Antes de leer una frase, `src/core/spokenText.ts` escribe sus cifras con palabras.
 - `src/renderer/audio`: una ventana oculta que captura el micrófono y reproduce la voz con el mismo audio de Chromium. Así el cancelador de eco sabe qué quitar.
-- `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. La luz es un shader en GLSL (WebGL 2), `src/ui/light.ts`; las palabras se encienden en `src/ui/litText.ts`.
+- `src/renderer/island`, `stage`, `settings` y `src/ui`: la isla, el modo clase y los ajustes en HTML y CSS. La luz es un shader en GLSL (WebGL 2), `src/ui/light.ts`; las palabras se enfocan una a una en `src/ui/splitText.ts`.
 
 ## Tipografía
 

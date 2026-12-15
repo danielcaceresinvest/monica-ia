@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import Foundation
+import VOLMVoiceCore
 
 enum Log {
     static let url: URL = {
@@ -31,7 +32,11 @@ enum Log {
 
 struct Settings: Codable {
     var wakeWords = ["oye monica", "monica"]
+    /// Mónica's own voice; off, the Siri one in `voiceId`, which also covers for hers until it is downloaded.
+    var ownVoice = true
     var voiceId = "com.apple.siri.natural.Luisa"
+    /// Where she appears at the top of the screen; nil, the shape that suits it.
+    var shape: IslandShape?
     var sessionKey = "agent:main:voz"
     var locale = "es_ES"
     var followUpSeconds = 8.0
@@ -65,6 +70,8 @@ struct Settings: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = Settings()
         wakeWords = try c.decodeIfPresent([String].self, forKey: .wakeWords) ?? d.wakeWords
+        ownVoice = try c.decodeIfPresent(Bool.self, forKey: .ownVoice) ?? d.ownVoice
+        shape = (try? c.decodeIfPresent(IslandShape.self, forKey: .shape)) ?? nil
         voiceId = try c.decodeIfPresent(String.self, forKey: .voiceId) ?? d.voiceId
         sessionKey = try c.decodeIfPresent(String.self, forKey: .sessionKey) ?? d.sessionKey
         locale = try c.decodeIfPresent(String.self, forKey: .locale) ?? d.locale
@@ -138,8 +145,6 @@ enum Palette {
     static let paper = NSColor(srgbRed: 0xE5 / 255, green: 0xE1 / 255, blue: 0xD7 / 255, alpha: 1)
     /// Your words.
     static let silver = NSColor(srgbRed: 0xC3 / 255, green: 0xCD / 255, blue: 0xDB / 255, alpha: 1)
-    /// What text shines with as it comes and goes.
-    static let glow = NSColor(srgbRed: 0xA5 / 255, green: 0xC8 / 255, blue: 0xFF / 255, alpha: 1)
     /// Ice blue, the colour of the light: the card that needs an answer, the "yes" button.
     static let accent = NSColor(srgbRed: 0x7F / 255, green: 0xA6 / 255, blue: 0xE8 / 255, alpha: 1)
     /// Text on `accent`: paper on that blue would not be readable enough.

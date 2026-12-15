@@ -18,12 +18,16 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     @Published private(set) var stageOpen = false
     /// A newer version waiting to be installed, for the menu.
     @Published private(set) var updateAvailable: String?
+    /// How much of her voice has been downloaded, 0…1, while it is.
+    @Published private(set) var voiceDownload: Double?
     /// The «Modelo» menu.
     @Published private(set) var modelMenu = ModelMenu()
     /// Everything in `config.json`. Changes are saved and applied as they happen.
     @Published var prefs = Settings.load() { didSet { prefs.save(); applyPrefs() } }
 
     private var settings: Settings { prefs }
+    var islandShape: IslandShape { islandModel.shape }
+    var islandShapes: [IslandShape] { islandModel.top.shapes }
     private let controller = ConversationController()
     private let audio = AudioIO()
     private let transcriber = Transcriber()
@@ -71,6 +75,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         controller.effects = self
 
         island = IslandController(vm: islandModel, light: light, onTap: { [weak self] in self?.islandTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
+        island?.chosenShape = prefs.shape
         installDebugSignals()
         if CommandLine.arguments.contains("--stage") { toggleStage() }
         if CommandLine.arguments.contains("--demo") {
@@ -94,11 +99,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
 
         speech.onSentenceStarted = { [weak self] in guard let self else { return }; self.controller.sentenceStarted(at: self.now) }
         speech.onSentenceFinished = { [weak self] in guard let self else { return }; self.controller.sentenceFinished(at: self.now) }
-        if let script = Bundle.main.url(forResource: "siri-speak", withExtension: "swift") {
-            speech.start(script: script, voiceId: settings.voiceId)
-        } else {
-            Log.write("siri-speak.swift missing from bundle")
-        }
+        speech.onDownload = { [weak self] progress in self?.voiceDownload = progress }
+        speech.start(siriVoice: settings.voiceId, ownVoice: settings.ownVoice)
 
         bridge.start()
         cerebroWindow.vm.onBrainChanged = { [weak self] in
@@ -150,6 +152,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         light.turbulence = Float(prefs.turbulence)
         light.reaction = prefs.reaction
         light.cut = prefs.cut
+        island?.chosenShape = prefs.shape
+        speech.use(ownVoice: prefs.ownVoice)
         var config = ConversationConfig()
         config.followUpSeconds = prefs.followUpSeconds
         config.followUpQuestionSeconds = prefs.followUpQuestionSeconds

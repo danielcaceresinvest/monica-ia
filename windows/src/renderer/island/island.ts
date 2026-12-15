@@ -18,11 +18,13 @@ volm.onView((view) => {
   conversation.update(view);
 });
 
+volm.onLook((look) => island.classList.toggle('is-notch', look.shape === 'notch'));
+
 // The window ignores the mouse except over the island itself, so the desktop below stays usable.
 let inside = false;
 window.addEventListener('mousemove', (event) => {
   const rect = island.getBoundingClientRect();
-  const now = island.classList.contains('is-open') && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY <= rect.bottom;
+  const now = island.classList.contains('is-open') && event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom;
   if (now !== inside) {
     inside = now;
     volm.hover(inside);

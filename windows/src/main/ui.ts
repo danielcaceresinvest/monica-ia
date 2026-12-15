@@ -94,7 +94,7 @@ export class Interface {
 
   private look(): Look {
     const p = this.model.prefs;
-    return { viscosity: p.viscosity, turbulence: p.turbulence, reaction: p.reaction, cut: p.cut, fonts: this.fonts };
+    return { shape: p.shape, viscosity: p.viscosity, turbulence: p.turbulence, reaction: p.reaction, cut: p.cut, fonts: this.fonts };
   }
 
   // MARK: - Island
@@ -162,7 +162,7 @@ export class Interface {
           this.island.setIgnoreMouseEvents(true, { forward: true });
           this.island.hide();
         }
-      }, 500);
+      }, 720);
     }
   }
 

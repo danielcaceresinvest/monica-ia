@@ -3,12 +3,12 @@ import { type Card, needsAnswer } from '../core';
 import type { Look, UiBridge, ViewState } from '../shared/view';
 import { cardIcon, flavorIcon } from './icons';
 import { type LightModel, LightRenderer, lightModel } from './light';
-import { LitText } from './litText';
+import { SplitText } from './splitText';
 
 /** The preload's API for the island and the stage. */
 export const volm = (window as unknown as { volm: UiBridge }).volm;
 
-/** A block that comes and goes: its content fades, then the height closes. */
+/** A block that comes and goes: its content leaves, then the height closes. */
 export class Slot {
   readonly el: HTMLElement;
   readonly body: HTMLElement;
@@ -60,16 +60,16 @@ export class Conversation {
   private her: Slot;
   private card: Slot;
   private status: HTMLElement;
-  private yourWords: LitText;
-  private herWords: LitText;
+  private yourWords: SplitText;
+  private herWords: SplitText;
   private lastCardKey = '';
   private lastStatus = '';
 
   constructor(root: HTMLElement) {
     this.you = new Slot(root, 'you');
     this.her = new Slot(root, 'her');
-    this.yourWords = new LitText(this.you.body, 'heard');
-    this.herWords = new LitText(this.her.body, 'spoken');
+    this.yourWords = new SplitText(this.you.body, 'heard');
+    this.herWords = new SplitText(this.her.body, 'spoken');
     this.card = new Slot(root, 'card-slot');
     this.status = document.createElement('div');
     this.status.className = 'status';

@@ -22,6 +22,13 @@ import Testing
         #expect(abs(starts[2] - starts[1] - (9.0 / 15 + 0.16)) < 1e-9)
     }
 
+    @Test func givesAFigureTheTimeItTakesToSay() {
+        var track = WordTrack(.spoken)
+        track.update("Son las 17:30 ya.", at: 0)
+        let starts = track.words.map(\.start)
+        #expect(abs(starts[3] - starts[2] - Double("diecisiete treinta ".count) / 15) < 1e-9)
+    }
+
     @Test func catchesUpWhenTheNextSentenceBeginsOrSheStops() {
         var track = WordTrack(.spoken)
         track.update("Una frase bastante larga.", at: 0)

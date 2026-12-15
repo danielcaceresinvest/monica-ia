@@ -11,10 +11,10 @@ public struct TimedWord: Equatable, Sendable {
     }
 }
 
-/// When each word on screen lights up: yours as they are heard, hers at the pace she says them.
+/// When each word on screen comes in: yours as they are heard, hers at the pace she says them.
 ///
 /// `heard` text grows and changes while you speak: a corrected word keeps its time, so only new ones
-/// light up. `spoken` text grows by whole sentences, each one as she starts to say it.
+/// come in. `spoken` text grows by whole sentences, each one as she starts to say it.
 public struct WordTrack: Sendable {
     public enum Kind: Sendable { case heard, spoken }
 
@@ -41,7 +41,7 @@ public struct WordTrack: Sendable {
         words = next.enumerated().map { index, word in
             if index < kept.count { return TimedWord(text: word, start: kept[index].start) }
             let timed = TimedWord(text: word, start: start)
-            start += kind == .heard ? Self.heardStagger : Double(word.count + 1) / Self.charactersPerSecond + Self.pause(after: word)
+            start += kind == .heard ? Self.heardStagger : Double(Self.spokenLength(word) + 1) / Self.charactersPerSecond + Self.pause(after: word)
             return timed
         }
     }
@@ -53,6 +53,11 @@ public struct WordTrack: Sendable {
 
     private static func finished(_ words: [TimedWord], at now: Double) -> [TimedWord] {
         words.map { TimedWord(text: $0.text, start: min($0.start, now)) }
+    }
+
+    /// "17:30" takes as long to say as "diecisiete treinta".
+    private static func spokenLength(_ word: String) -> Int {
+        word.contains(where: \.isNumber) ? SpokenText.of(word).count : word.count
     }
 
     private static func pause(after word: String) -> Double {

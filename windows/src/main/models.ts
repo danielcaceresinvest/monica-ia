@@ -5,6 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { Worker } from 'node:worker_threads';
 import * as tar from 'tar';
 import bunzip2 from 'unbzip2-stream';
+import type { VoiceSetup } from '../engine/synthesizer';
 
 const RELEASES = 'https://github.com/k2-fsa/sherpa-onnx/releases/download';
 
@@ -29,7 +30,8 @@ export interface VoiceSpec {
   id: string;
   label: string;
   model: ModelSpec;
-  /** The .onnx file inside the folder. */
+  kind: VoiceSetup['kind'];
+  /** Piper's .onnx file inside the folder. */
   onnx: string;
   speaker: number;
 }
@@ -53,17 +55,28 @@ const KROKO: ModelSpec = {
   license: 'CC-BY-SA (Kroko ASR community)',
 };
 
+const SUPERTONIC: ModelSpec = {
+  folder: 'sherpa-onnx-supertonic-3-tts-int8-2026-05-11',
+  url: `${RELEASES}/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2`,
+  files: ['duration_predictor.int8.onnx', 'text_encoder.int8.onnx', 'vector_estimator.int8.onnx', 'vocoder.int8.onnx', 'tts.json', 'unicode_indexer.bin', 'voice.bin'],
+  sizeMB: 123,
+  license: 'BigScience OpenRAIL-M (Supertone)',
+};
+
 const SHARVARD = piper('vits-piper-es_ES-sharvard-medium', 80, 'CC BY 3.0');
 
 export const RECOGNIZERS: RecognizerSpec[] = [{ id: 'kroko-es', label: 'Kroko, español', model: KROKO }];
 
+/** The first one is the default. */
 export const VOICES: VoiceSpec[] = [
-  { id: 'sharvard-f', label: 'Sharvard, mujer (España)', model: SHARVARD, onnx: 'es_ES-sharvard-medium.onnx', speaker: 1 },
-  { id: 'sharvard-m', label: 'Sharvard, hombre (España)', model: SHARVARD, onnx: 'es_ES-sharvard-medium.onnx', speaker: 0 },
+  { id: 'monica', label: 'Mónica', model: SUPERTONIC, kind: 'monica', onnx: '', speaker: 0 },
+  { id: 'sharvard-f', label: 'Sharvard, mujer (España)', model: SHARVARD, kind: 'piper', onnx: 'es_ES-sharvard-medium.onnx', speaker: 1 },
+  { id: 'sharvard-m', label: 'Sharvard, hombre (España)', model: SHARVARD, kind: 'piper', onnx: 'es_ES-sharvard-medium.onnx', speaker: 0 },
   {
     id: 'davefx',
     label: 'Davefx, hombre (España)',
     model: piper('vits-piper-es_ES-davefx-medium', 67, 'CC0'),
+    kind: 'piper',
     onnx: 'es_ES-davefx-medium.onnx',
     speaker: 0,
   },
@@ -71,6 +84,7 @@ export const VOICES: VoiceSpec[] = [
     id: 'miro',
     label: 'Miro, hombre (España, solo uso no comercial)',
     model: piper('vits-piper-es_ES-miro-high', 67, 'CC BY-NC-SA 4.0'),
+    kind: 'piper',
     onnx: 'es_ES-miro-high.onnx',
     speaker: 0,
   },
@@ -78,6 +92,7 @@ export const VOICES: VoiceSpec[] = [
     id: 'claude-mx',
     label: 'Claude, mujer (México)',
     model: piper('vits-piper-es_MX-claude-high', 67, 'Apache-2.0'),
+    kind: 'piper',
     onnx: 'es_MX-claude-high.onnx',
     speaker: 0,
   },
@@ -85,6 +100,7 @@ export const VOICES: VoiceSpec[] = [
     id: 'daniela-ar',
     label: 'Daniela, mujer (Argentina)',
     model: piper('vits-piper-es_AR-daniela-high', 116, 'CC BY-SA 4.0'),
+    kind: 'piper',
     onnx: 'es_AR-daniela-high.onnx',
     speaker: 0,
   },
@@ -92,6 +108,12 @@ export const VOICES: VoiceSpec[] = [
 
 export function findVoice(id: string): VoiceSpec {
   return VOICES.find((v) => v.id === id) ?? VOICES[0];
+}
+
+/** A voice already on disk to speak with while another one downloads. */
+export function voiceMeanwhile(root: string, wanted: VoiceSpec): VoiceSpec | null {
+  if (isInstalled(root, wanted.model)) return null;
+  return VOICES.find((v) => isInstalled(root, v.model)) ?? null;
 }
 
 export function findRecognizer(id: string): RecognizerSpec {

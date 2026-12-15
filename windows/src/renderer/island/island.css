@@ -1,4 +1,5 @@
-/* The island hangs from the top edge of the screen, like the Mac one hangs from the notch. */
+/* Two shapes. The island floats a little below the top edge with every corner round, as Apple's does on the
+   MacBook Pro with an OLED screen. The notch (.is-notch) hangs from the edge. */
 html,
 body {
   width: 100%;
@@ -8,26 +9,44 @@ body {
 }
 
 #island {
-  --ear: 7px;
-  --radius: 11px;
   position: absolute;
-  top: 0;
+  top: 8px;
   left: 50%;
-  width: 120px;
-  transform: translateX(-50%);
-  padding: 0 var(--ear);
+  width: 126px;
+  transform: translateX(-50%) scale(0.55);
+  transform-origin: 50% 0;
   opacity: 0;
-  /* Closing waits for the words to fade. */
+  /* Closing waits for the words to leave. */
+  transition:
+    width var(--close) 220ms,
+    transform var(--close) 260ms,
+    opacity 200ms ease-in 440ms;
+}
+
+#island.is-open {
+  width: 430px;
+  transform: translateX(-50%);
+  opacity: 1;
+  transition:
+    width var(--morph),
+    transform var(--morph),
+    opacity 120ms ease-out;
+}
+
+#island.is-notch {
+  --ear: 7px;
+  top: 0;
+  width: 120px;
+  padding: 0 var(--ear);
+  transform: translateX(-50%);
   transition:
     width var(--close) 220ms,
     opacity var(--close) 220ms;
 }
 
-#island.is-open {
+#island.is-notch.is-open {
   --ear: 12px;
-  --radius: 32px;
   width: 430px;
-  opacity: 1;
   transition:
     width var(--morph),
     opacity 160ms ease-out;
@@ -36,6 +55,7 @@ body {
 /* Small concave corners where the island meets the screen edge. They overlap the body by a pixel, or a
    seam would show at 125 % and 150 % scaling. */
 .ear {
+  display: none;
   position: absolute;
   top: 0;
   width: calc(var(--ear) + 1px);
@@ -43,6 +63,10 @@ body {
   transition:
     width var(--settle),
     height var(--settle);
+}
+
+.is-notch .ear {
+  display: block;
 }
 
 .ear.left {
@@ -55,12 +79,25 @@ body {
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--ear) - 0.5px), #000 var(--ear));
 }
 
+/* One clip for the black and the light together, and no black in the last pixel: it would show under the
+   light as a thin dark line. */
 .body {
   position: relative;
-  background: #000;
-  border-radius: 0 0 var(--radius) var(--radius);
-  transition: border-radius var(--settle);
-  overflow: hidden;
+  background: linear-gradient(#000 calc(100% - 2px), transparent);
+  /* Closed, a capsule with the proportions of Apple's island. */
+  min-height: 38px;
+  clip-path: inset(0 round 36px);
+}
+
+.is-notch .body {
+  min-height: 0;
+  clip-path: inset(0 round 0 0 11px 11px);
+  transition: clip-path var(--close) 220ms;
+}
+
+.is-notch.is-open .body {
+  clip-path: inset(0 round 0 0 32px 32px);
+  transition: clip-path var(--settle);
 }
 
 /* The light comes up from the lower edge, behind the words. It reaches a pixel past the edge, or the black
@@ -69,11 +106,15 @@ canvas.light {
   position: absolute;
   bottom: -1px;
   left: 50%;
-  width: 406px;
+  width: 430px;
   height: 148px;
   transform: translateX(-50%);
   opacity: 0;
   transition: opacity var(--close) 120ms;
+}
+
+.is-notch canvas.light {
+  width: 406px;
 }
 
 .is-open canvas.light {
@@ -84,6 +125,8 @@ canvas.light {
 /* Opening grows the content from nothing; closing folds it back. */
 .reveal {
   display: grid;
+  /* Narrower than the content while it closes: it stays centred. */
+  justify-content: center;
   grid-template-rows: 0fr;
   transition: grid-template-rows var(--close) 220ms;
 }
@@ -97,10 +140,10 @@ canvas.light {
   position: relative;
   min-height: 0;
   overflow: hidden;
-  width: 362px;
-  margin: 0 auto;
+  /* Wider than the words, which come in out of focus. */
+  width: 406px;
   /* Room at the bottom for the light to show without words on top. */
-  padding: 22px 0 52px;
+  padding: 22px 22px 52px;
   text-align: center;
 }
 
@@ -118,4 +161,8 @@ canvas.light {
 
 .status {
   font-size: 11px;
+}
+
+#island:not(.is-open) .status {
+  opacity: 0;
 }

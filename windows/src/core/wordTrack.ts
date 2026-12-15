@@ -1,4 +1,5 @@
-// When each word on screen lights up: yours as they are heard, hers at the pace she says them.
+// When each word on screen comes in: yours as they are heard, hers at the pace she says them.
+import { spokenText } from './spokenText';
 
 export interface TimedWord {
   text: string;
@@ -11,6 +12,9 @@ const CHARS_PER_SECOND = 15;
 /** Words that arrive together still come in one after another. */
 const HEARD_STAGGER = 0.045;
 
+/** "17:30" takes as long to say as "diecisiete treinta". */
+const spokenLength = (word: string) => (/\d/.test(word) ? spokenText(word).length : word.length);
+
 function pauseAfter(word: string): number {
   if (/[.?!…]["»)]*$/.test(word)) return 0.32;
   return /[,;:]["»)]*$/.test(word) ? 0.16 : 0;
@@ -18,7 +22,7 @@ function pauseAfter(word: string): number {
 
 /**
  * `heard` text grows and changes while you speak: a corrected word keeps its time, so only new ones
- * light up. `spoken` text grows by whole sentences, each one as she starts to say it.
+ * come in. `spoken` text grows by whole sentences, each one as she starts to say it.
  */
 export class WordTrack {
   words: TimedWord[] = [];
@@ -35,7 +39,7 @@ export class WordTrack {
     this.words = next.map((word, i) => {
       if (kept[i]) return { text: word, start: kept[i].start };
       const start = at;
-      at += this.kind === 'heard' ? HEARD_STAGGER : (word.length + 1) / CHARS_PER_SECOND + pauseAfter(word);
+      at += this.kind === 'heard' ? HEARD_STAGGER : (spokenLength(word) + 1) / CHARS_PER_SECOND + pauseAfter(word);
       return { text: word, start };
     });
   }
