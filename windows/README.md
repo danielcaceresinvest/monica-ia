@@ -111,6 +111,7 @@ Casi todo se cambia en **Ajustes…** (menú de la bandeja) y se aplica al momen
 | --- | --- |
 | `shape` | `island` (por defecto) o `notch`. |
 | `voice` | Voz de Mónica: `monica` (por defecto, la suya), `sharvard-f`, `sharvard-m`, `davefx`, `miro`, `claude-mx`, `daniela-ar`. La nueva voz se descarga sola. |
+| `persona` | `normal` (por defecto) o `paisa`, coqueta y de Medellín. En modo clase siempre es `normal`. |
 | `voiceSpeed` | Velocidad de la voz (`1` normal, `1.1` algo más rápida). |
 | `pushToTalkKey` | Tecla que mantienes para hablar: `rctrl` (por defecto), `ralt`, `f8`…`f13`, `scrolllock`, `pause`, `insert`. |
 | `microphone` | Parte del nombre del micrófono si no quieres el predeterminado. |

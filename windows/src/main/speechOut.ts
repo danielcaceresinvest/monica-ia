@@ -1,3 +1,4 @@
+import type { Persona } from '../core/persona';
 import type { SpeakJob, SpeechPCM } from '../engine/synthesizer';
 
 export interface SpeechEngine {
@@ -46,7 +47,7 @@ export class SpeechOut {
     return this.gen;
   }
 
-  speak(text: string): void {
+  speak(text: string, persona: Persona = 'normal'): void {
     const id = this.nextId++;
     this.open.push(id);
     if (!this.available()) {
@@ -56,7 +57,7 @@ export class SpeechOut {
       return;
     }
     this.watch(id, SYNTH_TIMEOUT);
-    this.engine.speak({ id, gen: this.gen, text });
+    this.engine.speak({ id, gen: this.gen, text, persona });
   }
 
   stop(): void {

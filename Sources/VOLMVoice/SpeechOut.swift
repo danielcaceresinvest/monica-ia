@@ -85,12 +85,12 @@ final class SpeechOut {
         }
     }
 
-    func speak(_ text: String) {
+    func speak(_ text: String, as persona: Persona = .normal) {
         let id = nextId
         nextId += 1
         idGeneration[id] = generation
         outstanding[id] = 0
-        send(["cmd": "speak", "id": id, "text": text, "spoken": SpokenText.of(text)])
+        send(["cmd": "speak", "id": id, "text": text, "spoken": persona.accented(SpokenText.of(text)), "voice": persona.voice])
     }
 
     func stop() {

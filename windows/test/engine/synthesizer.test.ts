@@ -69,6 +69,28 @@ describe('sentence synthesizer', () => {
     expect(out[1].samples.length).toBe(0);
   });
 
+  it('talks as «la paisa» when asked to, sentence by sentence', async () => {
+    const asked: { text: string; sid: number; speed: number }[] = [];
+    const tts: OfflineTtsLike = {
+      sampleRate: 44100,
+      numSpeakers: 2,
+      async generateAsync({ text, sid, speed }) {
+        asked.push({ text, sid, speed });
+        return { samples: new Float32Array(10), sampleRate: 44100 };
+      },
+    };
+    const out: SpeechPCM[] = [];
+    const s = new SentenceSynthesizer((p) => out.push(p), () => {});
+    s.setVoice(tts, { kind: 'monica', speaker: 0, speed: 1 });
+    s.speak({ id: 1, gen: 0, text: 'Hace sol.', persona: 'paisa' });
+    s.speak({ id: 2, gen: 0, text: 'Hace sol.' });
+    await until(() => expect(out).toHaveLength(2));
+    expect(asked).toEqual([
+      { text: 'Hase sol.', sid: 1, speed: 0.92 },
+      { text: 'Hace sol.', sid: 0, speed: 1 },
+    ]);
+  });
+
   it('still ends a sentence when synthesis fails', async () => {
     const { tts } = fakeTts(true);
     const out: SpeechPCM[] = [];

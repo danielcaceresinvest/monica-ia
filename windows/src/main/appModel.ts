@@ -21,6 +21,7 @@ import { briefingDue, dayStamp, shiftTime } from './briefing';
 import { EngineHost } from './engineHost';
 import { parseLink } from './links';
 import type { Log } from './log';
+import { PersonaPrompt, personaNow } from '../core/persona';
 import { ModelManager, type VoiceSpec, extractInWorker, findRecognizer, findVoice, modelDir, voiceMeanwhile } from './models';
 import { OpenClawBridge } from './openclawBridge';
 import { agentOf } from './brains';
@@ -93,6 +94,7 @@ export class AppModel implements ConversationEffects {
   private lastState: VoiceState = 'offline';
   private lastVolatileLogged = '';
   private pendingAnnouncements: string[] = [];
+  private readonly personaPrompt = new PersonaPrompt();
   private notices = new Map<string, string>();
   private quitting = false;
   private setupTimer: NodeJS.Timeout | null = null;
@@ -731,7 +733,7 @@ export class AppModel implements ConversationEffects {
   // MARK: - ConversationEffects
 
   sendPrompt(text: string): void {
-    this.currentPrompt = this.bridge.prompt(text);
+    this.currentPrompt = this.bridge.prompt(this.personaPrompt.wrap(text, this.prefs.persona, this.audience()));
     if (this.currentPrompt === null) this.controller.agentFailed('sin conexión', now());
   }
 
@@ -741,7 +743,12 @@ export class AppModel implements ConversationEffects {
   }
 
   speak(sentence: string): void {
-    this.speech.speak(sentence);
+    this.speech.speak(sentence, personaNow(this.prefs.persona, this.audience()));
+  }
+
+  /** «Modo clase» is for a room full of people. */
+  private audience(): boolean {
+    return this.ui?.stageOpen() ?? false;
   }
 
   stopSpeaking(): void {

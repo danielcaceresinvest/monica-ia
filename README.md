@@ -136,6 +136,7 @@ Se desactiva en Ajustes › Actualizaciones. Para probarlo sin publicar nada: `V
 | `wakeWords` | Palabras de activación, sin tildes (`["oye monica", "monica"]`). Cámbialas para que tu asistente se llame de otra forma. |
 | `ownVoice` | `true`, la voz de Mónica; `false`, la de Siri. |
 | `voiceId` | Identificador de la voz de Siri. |
+| `persona` | `normal` o `paisa`, coqueta y de Medellín. En modo clase siempre es `normal`. |
 | `shape` | `island` o `notch`. Si no está, la que le va a la pantalla. En el MacBook Pro OLED no se usa. |
 | `locale` | Idioma del reconocimiento (`es_ES`). |
 | `sessionKey` | Sesión de OpenClaw a la que habla (`agent:main:voz`). |

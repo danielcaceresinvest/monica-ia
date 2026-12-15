@@ -10,8 +10,9 @@
 //
 // --siri: always the Siri voice; nothing is downloaded.
 //
-// stdin  (one JSON object per line): {"cmd":"speak","id":1,"text":"…","spoken":"…"} | {"cmd":"stop"}
-//                                    "spoken" is the text with its figures written out, for Mónica's own voice.
+// stdin  (one JSON object per line): {"cmd":"speak","id":1,"text":"…","spoken":"…","voice":0} | {"cmd":"stop"}
+//                                    "spoken" is the text with its figures written out, for Mónica's own voice,
+//                                    and "voice" which of hers: 0, the usual; 1, «la paisa».
 // stdout (one JSON object per line): {"ev":"ready","voice":"…"} | {"ev":"pcm","id":1,"sr":44100,"data":"<base64 Float32 mono>"}
 //                                    {"ev":"end","id":1} | {"ev":"warn","msg":"…"} | {"ev":"progress","value":0.4}
 import AVFoundation
@@ -140,24 +141,28 @@ func install(_ package: Package, progress: @escaping (Int64) -> Void) throws {
     try files.moveItem(at: work.appendingPathComponent(package.folder), to: folder)
 }
 
-/// Mónica's voice: how much of each Supertonic voice goes into hers. The same numbers are in the
+/// Mónica's voices: how much of each Supertonic voice goes into them, and their pace. «La paisa» is lower,
+/// breathier and takes her time. The same numbers are in the
 /// Windows and Linux app (`windows/src/engine/monicaVoice.ts`), so she sounds the same everywhere.
-let recipe: [(voice: Int, weight: Float)] = [(0, 0.5), (4, 0.3), (1, 0.2)]
+let recipes: [(pace: Float, mix: [(voice: Int, weight: Float)])] = [(1, [(0, 0.5), (4, 0.3), (1, 0.2)]), (0.92, [(4, 0.8), (1, 0.2)])]
 
 /// voice.bin: six Int64 (voices, 50, 256, voices, 8, 16), then every voice's first block and every voice's second.
-func blendedVoice(from original: Data) throws -> Data {
+func blendedVoices(from original: Data) throws -> Data {
     let dims = original.prefix(48).withUnsafeBytes { raw in (0..<6).map { Int(raw.loadUnaligned(fromByteOffset: $0 * 8, as: Int64.self)) } }
     guard original.count > 48, dims[0] == dims[3] else { throw Failure("unexpected voice.bin") }
     let voices = dims[0], first = dims[1] * dims[2], second = dims[4] * dims[5]
-    guard original.count == 48 + 4 * voices * (first + second), recipe.allSatisfy({ $0.voice < voices }) else { throw Failure("unexpected voice.bin") }
+    guard original.count == 48 + 4 * voices * (first + second), recipes.allSatisfy({ $0.mix.allSatisfy { $0.voice < voices } }) else { throw Failure("unexpected voice.bin") }
     let values = original.dropFirst(48).withUnsafeBytes { raw in (0..<voices * (first + second)).map { raw.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } }
-    var blend = [Float](repeating: 0, count: first + second)
-    for (voice, weight) in recipe {
-        for i in 0..<first { blend[i] += weight * values[voice * first + i] }
-        for i in 0..<second { blend[first + i] += weight * values[voices * first + voice * second + i] }
+    let count = recipes.count
+    var blend = [Float](repeating: 0, count: count * (first + second))
+    for (index, recipe) in recipes.enumerated() {
+        for (voice, weight) in recipe.mix {
+            for i in 0..<first { blend[index * first + i] += weight * values[voice * first + i] }
+            for i in 0..<second { blend[count * first + index * second + i] += weight * values[voices * first + voice * second + i] }
+        }
     }
     var out = Data()
-    for size in [1, dims[1], dims[2], 1, dims[4], dims[5]] { withUnsafeBytes(of: Int64(size)) { out.append(contentsOf: $0) } }
+    for size in [count, dims[1], dims[2], count, dims[4], dims[5]] { withUnsafeBytes(of: Int64(size)) { out.append(contentsOf: $0) } }
     blend.withUnsafeBytes { out.append(contentsOf: $0) }
     return out
 }
@@ -187,7 +192,7 @@ final class MonicaVoice {
 
         let folder = models.appendingPathComponent(Package.voice.folder)
         let blend = models.appendingPathComponent("monica-voice.bin")
-        try blendedVoice(from: Data(contentsOf: folder.appendingPathComponent("voice.bin"))).write(to: blend, options: .atomic)
+        try blendedVoices(from: Data(contentsOf: folder.appendingPathComponent("voice.bin"))).write(to: blend, options: .atomic)
 
         var held: [UnsafeMutablePointer<CChar>] = []
         defer { held.forEach { free($0) } }
@@ -213,11 +218,13 @@ final class MonicaVoice {
     }
 
     /// Blocks while it works. `wanted` is asked along the way, to drop a sentence nobody will hear.
-    func speak(_ text: String, wanted: @escaping () -> Bool, _ body: (UnsafeBufferPointer<Float>, Double) -> Void) {
+    func speak(_ text: String, voice: Int, wanted: @escaping () -> Bool, _ body: (UnsafeBufferPointer<Float>, Double) -> Void) {
         let language = strdup(#"{"lang": "es"}"#)
         defer { free(language) }
         var config = SherpaOnnxGenerationConfig()
-        config.speed = 1
+        let voice = recipes.indices.contains(voice) ? voice : 0
+        config.sid = Int32(voice)
+        config.speed = recipes[voice].pace
         config.num_steps = steps
         config.extra = UnsafePointer(language)
         final class Question { let ask: () -> Bool; init(_ ask: @escaping () -> Bool) { self.ask = ask } }
@@ -261,7 +268,7 @@ let voiceQueue = DispatchQueue(label: "studio.volm.voice.monica", qos: .userInit
 var monica: MonicaVoice?
 /// Her voice is about to be ready; sentences wait for it.
 var loading = false
-var queue: [(id: Int, text: String, spoken: String)] = []
+var queue: [(id: Int, text: String, spoken: String, voice: Int)] = []
 var busy = false
 /// Read from the voice queue as well, to abandon a sentence after "stop".
 let generationLock = NSLock()
@@ -285,7 +292,7 @@ func next() {
     let gen = generation
     if let monica {
         voiceQueue.async {
-            monica.speak(item.spoken, wanted: { gen == generation }) { samples, rate in
+            monica.speak(item.spoken, voice: item.voice, wanted: { gen == generation }) { samples, rate in
                 if gen == generation { emitPCM(item.id, samples, rate: rate) }
             }
             DispatchQueue.main.async { finish(item.id, gen) }
@@ -311,7 +318,7 @@ func handle(_ line: String) {
     switch cmd {
     case "speak":
         guard let id = msg["id"] as? Int, let text = msg["text"] as? String else { return }
-        queue.append((id, text, msg["spoken"] as? String ?? text))
+        queue.append((id, text, msg["spoken"] as? String ?? text, msg["voice"] as? Int ?? 0))
         next()
     case "stop":
         generation += 1
