@@ -5,7 +5,8 @@ public enum ACPUpdate: Equatable {
     case agentChunk(String)
     case thoughtChunk
     case toolCall(id: String, kind: String?, title: String?)
-    case toolUpdate(id: String, status: String?)
+    /// `text` is what the tool said, only when it did not go well.
+    case toolUpdate(id: String, status: String?, text: String?)
     case other(String)
 }
 
@@ -77,10 +78,16 @@ public enum ACPCodec {
         case "tool_call":
             return .toolCall(id: update["toolCallId"] as? String ?? "", kind: update["kind"] as? String, title: update["title"] as? String)
         case "tool_call_update":
-            return .toolUpdate(id: update["toolCallId"] as? String ?? "", status: update["status"] as? String)
+            let status = update["status"] as? String
+            return .toolUpdate(id: update["toolCallId"] as? String ?? "", status: status, text: status == "failed" ? toolText(update["content"]) : nil)
         default:
             return .other(kind)
         }
+    }
+
+    private static func toolText(_ content: Any?) -> String? {
+        let parts = (content as? [[String: Any]] ?? []).compactMap { ($0["content"] as? [String: Any])?["text"] as? String }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
     }
 
     /// Short Spanish status for the island while a tool runs.

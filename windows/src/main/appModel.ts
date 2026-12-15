@@ -27,6 +27,7 @@ import { OpenClawBridge } from './openclawBridge';
 import { agentOf } from './brains';
 import { Cerebro } from './cerebro';
 import { locateOpenClaw } from './openclawLocate';
+import { ensureGuard } from './guard';
 import { OpenClawCli } from './openclawCli';
 import { PushToTalk, pttKey } from './pushToTalk';
 import { restoreSession } from './sessionRestore';
@@ -41,6 +42,8 @@ export interface AppPaths {
   logs: string;
   models: string;
   resources: string;
+  /** The OpenClaw plugin that asks before deleting. */
+  guard: string;
   /** Folder with the built main.js, engine.js, preload and renderer files. */
   out: string;
 }
@@ -231,7 +234,7 @@ export class AppModel implements ConversationEffects {
     void this.loadModels();
     this.createAudioWindow();
     this.bridge.start();
-    this.setupTimer = setTimeout(() => void this.offerSetup(), 8000);
+    this.setupTimer = setTimeout(() => void this.offerSetup().then(() => this.protect()), 8000);
     // Free models come and go: look again a few times a day.
     this.modelTimer = setTimeout(() => {
       void this.refreshModels();
@@ -294,6 +297,7 @@ export class AppModel implements ConversationEffects {
     ) {
       this.bridge.configure(this.prefs.sessionKey, this.prefs.openclawArgs);
       this.bridge.restart();
+      void this.protect();
     }
     this.refreshTray();
     this.onPrefs();
@@ -340,6 +344,35 @@ export class AppModel implements ConversationEffects {
     if (!this.quitting && !this.bridge.isUp && (!status.found || !status.configured || !status.model)) this.ui?.openCerebro();
   }
 
+  /** Makes sure OpenClaw has the guard that asks before deleting anything. */
+  private async protect(): Promise<void> {
+    if (this.quitting || process.env.VOLM_OPENCLAW) return;
+    if (this.prefs.openclawArgs.length > 0) {
+      // Another machine's OpenClaw: its files are there, and so must the guard be.
+      this.logger.write('guard: remote Gateway; install the plugin there');
+      this.setNotice('guard', 'Protección contra borrados: instálala en el otro equipo');
+      return;
+    }
+    const launch = await this.locate();
+    if (!launch) return;
+    const cli = new OpenClawCli(() => this.locate());
+    const state = await ensureGuard({
+      run: (args, options) => cli.run(args, options),
+      source: this.paths.guard,
+      session: this.prefs.sessionKey,
+      wsl: process.platform === 'win32' && launch.sessionCwd.startsWith('/'),
+      log: this.logger.write,
+    }).catch((error: unknown) => {
+      this.logger.write(`guard: ${String(error)}`);
+      return 'failed' as const;
+    });
+    if (this.quitting) return;
+    this.setNotice(
+      'guard',
+      state === 'failed' ? 'La protección contra borrados no está activa; mira el registro' : state === 'off' ? 'Protección contra borrados desactivada en OpenClaw' : null,
+    );
+  }
+
   /** The automatic check: a notification when there is a version the user has not put off. */
   private async checkForUpdates(): Promise<void> {
     if (!this.prefs.checkUpdates || this.quitting) return;
@@ -381,6 +414,7 @@ export class AppModel implements ConversationEffects {
     this.setNotice('openclaw', null);
     this.bridge.restart();
     void this.refreshModels();
+    void this.protect();
   }
 
   /** Asks OpenClaw for the model in use and OpenRouter for the free ones, for the «Modelo» menu. */
@@ -542,6 +576,9 @@ export class AppModel implements ConversationEffects {
       case 'toolCall':
         this.logger.write(`tool: ${update.kind ?? '-'} ${update.title ?? ''}`);
         this.controller.agentTool(update.kind, update.title);
+        break;
+      case 'toolUpdate':
+        if (update.text) this.controller.toolRefused(update.text);
         break;
       default:
         break;

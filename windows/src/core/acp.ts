@@ -3,7 +3,8 @@ export type ACPUpdate =
   | { type: 'agentChunk'; text: string }
   | { type: 'thoughtChunk' }
   | { type: 'toolCall'; id: string; kind: string | null; title: string | null }
-  | { type: 'toolUpdate'; id: string; status: string | null }
+  /** `text` is what the tool said, only when it did not go well. */
+  | { type: 'toolUpdate'; id: string; status: string | null; text: string | null }
   | { type: 'other'; kind: string };
 
 export type JSONObject = Record<string, unknown>;
@@ -107,6 +108,12 @@ function line(object: JSONObject): string {
   return JSON.stringify(object) + '\n';
 }
 
+function toolText(content: unknown): string | null {
+  if (!Array.isArray(content)) return null;
+  const parts = content.map((c) => (isObject(c) && isObject(c.content) ? str(c.content.text) : null)).filter((t) => t !== null);
+  return parts.length > 0 ? parts.join('\n') : null;
+}
+
 export function decodeUpdate(update: JSONObject): ACPUpdate {
   const kind = str(update.sessionUpdate) ?? '';
   switch (kind) {
@@ -119,7 +126,10 @@ export function decodeUpdate(update: JSONObject): ACPUpdate {
     case 'tool_call':
       return { type: 'toolCall', id: str(update.toolCallId) ?? '', kind: str(update.kind), title: str(update.title) };
     case 'tool_call_update':
-      return { type: 'toolUpdate', id: str(update.toolCallId) ?? '', status: str(update.status) };
+    {
+      const status = str(update.status);
+      return { type: 'toolUpdate', id: str(update.toolCallId) ?? '', status, text: status === 'failed' ? toolText(update.content) : null };
+    }
     default:
       return { type: 'other', kind };
   }

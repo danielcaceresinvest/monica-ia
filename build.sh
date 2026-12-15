@@ -24,6 +24,7 @@ cp "$BIN" "$APP/Contents/MacOS/VOLM Voice"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/monica-voice.swift "$APP/Contents/Resources/"
 cp -R Resources/sherpa "$APP/Contents/Resources/"
+cp -R guard "$APP/Contents/Resources/"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # Fonts are optional and not in the repo (licensed). Drop your own .otf/.ttf in Resources/Fonts.
 # A .dmg is for other people, so it never carries them: the app falls back to the system font.

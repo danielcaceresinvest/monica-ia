@@ -207,6 +207,17 @@ export class ConversationController {
     this.publish();
   }
 
+  /**
+   * A tool did not run. When it is the guard asking for permission, its card goes on screen as it
+   * came, so the person sees what would be deleted even if the model does not say it well.
+   */
+  toolRefused(text: string): void {
+    if (!(this.state === 'thinking' || this.state === 'speaking') || this.agentDone) return;
+    const filter = new DirectiveFilter();
+    const cards = [...filter.feed(text).cards, ...filter.flush().cards];
+    this.show(cards.filter((c) => needsAnswer(c)));
+  }
+
   /** A request that did not come from the mic: a card button, a link, the daily briefing. */
   manualPrompt(text: string, t: number): void {
     this.now = t;
@@ -237,6 +248,8 @@ export class ConversationController {
     for (const sentence of this.splitter.feed(parsed.text)) this.queue(sentence);
     this.agentDone = true;
     for (const sentence of this.splitter.flush()) this.queue(sentence);
+    // A question on screen and not a word: she has to ask it, and then wait for the answer.
+    if (this.sentences.length === 0 && stopReason !== 'cancelled' && needsAnswer(this.subtitles.card)) this.queue('¿Lo hago?');
     this.effects?.log(`agent finished: ${stopReason}, ${this.sentences.length} sentences`);
     if (this.sentences.length === 0 && stopReason !== 'cancelled' && !this.subtitles.card) {
       // OpenClaw ends the turn like this, with nothing to say, when the model fails: out of free quota,
