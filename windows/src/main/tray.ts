@@ -1,5 +1,6 @@
 import { Menu, type MenuItem, type MenuItemConstructorOptions, Tray, nativeImage } from 'electron';
 import path from 'node:path';
+import { type ModelEntry, type ModelState, modelMenu } from './freeModels';
 
 export interface TrayState {
   label: string;
@@ -9,6 +10,8 @@ export interface TrayState {
   pushToTalkLabel: string;
   launchAtLogin: boolean;
   stageOpen: boolean;
+  /** Which model Mónica thinks with, and the free ones to change to. */
+  model: ModelState;
   /** A newer version waiting to be installed. */
   update: string | null;
 }
@@ -20,6 +23,7 @@ export interface TrayActions {
   setPushToTalk(on: boolean): void;
   setLaunchAtLogin(on: boolean): void;
   toggleStage(): void;
+  chooseModel(id: string): void;
   reconnect(): void;
   openSettings(): void;
   openCerebro(): void;
@@ -49,6 +53,17 @@ export class TrayMenu {
     this.last = key;
     this.tray.setToolTip(`Mónica: ${state.notice ?? state.label}`);
     const a = this.actions;
+    const models = modelMenu(state.model);
+    const choice = (m: ModelEntry): MenuItemConstructorOptions => ({
+      label: m.label,
+      type: 'checkbox',
+      checked: m.checked,
+      click: () => {
+        // The click already moved the tick; drawing the menu again leaves it on the model in use.
+        this.last = '';
+        a.chooseModel(m.id);
+      },
+    });
     const items: MenuItemConstructorOptions[] = [
       { label: `Mónica: ${state.label}`, enabled: false },
       ...(state.notice ? [{ label: state.notice, enabled: false }] : []),
@@ -75,6 +90,13 @@ export class TrayMenu {
       { type: 'separator' },
       { label: 'Modo clase (pantalla grande)', type: 'checkbox', checked: state.stageOpen, click: () => a.toggleStage() },
       { type: 'separator' },
+      {
+        label: models.label,
+        enabled: state.model.known && !state.model.switching,
+        submenu: models.main.length
+          ? [...models.main.map(choice), ...(models.more.length ? [{ type: 'separator' as const }, { label: 'Más modelos gratis', submenu: models.more.map(choice) }] : [])]
+          : [{ label: 'Entrar con OpenRouter para elegir…', click: () => a.openCerebro() }],
+      },
       { label: 'Reconectar con OpenClaw', click: () => a.reconnect() },
       { label: 'Cerebro de Mónica…', click: () => a.openCerebro() },
       { label: 'Ajustes…', click: () => a.openSettings() },

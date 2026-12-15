@@ -1,6 +1,8 @@
 // The "brain" behind Mónica: which model OpenClaw uses, and how to set it up. Pure data and helpers,
 // so the choices and the commands they turn into are tested without OpenClaw.
 
+import { OPENROUTER_FREE, RECOMMENDED } from './freeModels';
+
 /** How the user connects a brain: with a free API key, with a program on this computer, or by signing in. */
 export type BrainAccess = 'key' | 'local' | 'login';
 
@@ -29,9 +31,6 @@ export interface Brain {
   button?: string;
 }
 
-/** OpenRouter's router of free models: always there, whichever models come and go. */
-export const OPENROUTER_FREE = 'openrouter/free';
-
 /** Every brain here is free: Mónica does not offer paid plans or paid keys. */
 export const BRAINS: Brain[] = [
   {
@@ -57,14 +56,7 @@ export const BRAINS: Brain[] = [
     privacy: 'Los proveedores gratuitos pueden guardar lo que preguntas',
     speed: 'Variable',
     tools: 'Según el modelo',
-    // All of them can use tools. Best first, weighing how often each one is up.
-    suggested: [
-      'openrouter/nvidia/nemotron-3.5-super-vl:free',
-      'openrouter/meta/muse-ember-1.1:free',
-      'openrouter/google/gemma-4-31b-it:free',
-      'openrouter/z-ai/glm-5.3:free',
-      OPENROUTER_FREE,
-    ],
+    suggested: [...RECOMMENDED.map((m) => m.id), OPENROUTER_FREE],
     featured: true,
     button: 'Entrar con OpenRouter',
   },
@@ -174,17 +166,20 @@ export function parseJsonTail<T = unknown>(output: string): T | null {
 /**
  * Asks one model one short question, without the Gateway, to see that it answers. This replaces
  * `openclaw models scan`, which tries every free model: more than a dozen of the 50 requests a day
- * that OpenRouter gives for free, gone before the first question.
+ * that OpenRouter gives for free, gone before the first question. It asks for some thinking, as a real
+ * turn does: without `--thinking` OpenClaw turns it off here, and several free models refuse that.
  */
 export function tryModelArgs(model: string): string[] {
-  return ['infer', 'model', 'run', '--local', '--model', model, '--prompt', 'Responde solo: hola', '--json'];
+  return ['infer', 'model', 'run', '--local', '--thinking', 'low', '--model', model, '--prompt', 'Responde solo: hola', '--json'];
 }
 
 /** What a failed try says about the account, when it is not just that model. */
 export function accountProblem(result: { stdout: string; stderr: string }): 'unauthorized' | 'limit' | null {
   const text = `${result.stdout}\n${result.stderr}`;
   if (/\b401\b|No API key found/i.test(text)) return 'unauthorized';
-  if (/\b429\b|rate.?limit/i.test(text)) return 'limit';
+  // «429 Provider returned error … temporarily rate-limited upstream» is that model being busy, not this
+  // account running out: that one says «Rate limit exceeded: free-models-per-day».
+  if (/free-models-per-|rate limit exceeded/i.test(text)) return 'limit';
   return null;
 }
 

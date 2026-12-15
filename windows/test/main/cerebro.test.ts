@@ -21,12 +21,21 @@ let dir: string;
 let stateFile: string;
 const state = () => JSON.parse(fs.readFileSync(stateFile, 'utf8'));
 const lines: string[] = [];
+/** No network in tests: OpenRouter's list of models cannot be read unless a test gives one. */
+const offline = (async () => {
+  throw new Error('offline');
+}) as unknown as typeof fetch;
+const listing = (...ids: string[]) =>
+  (async () =>
+    new Response(
+      JSON.stringify({ data: ids.map((id) => ({ id, name: `Maker: ${id}`, context_length: 1e6, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] })) }),
+    )) as unknown as typeof fetch;
 const cerebro = (found = true) =>
-  new Cerebro({ locate: async () => (found ? launch : null), log: () => {}, platform: 'linux', detach: async () => true, gatewayWaitMs: 0 });
+  new Cerebro({ locate: async () => (found ? launch : null), log: () => {}, platform: 'linux', detach: async () => true, gatewayWaitMs: 0, fetch: offline });
 
 /** A Cerebro with a browser and an OpenRouter to sign in to. */
 const signingIn = (extra: Partial<CerebroOptions> = {}) =>
-  new Cerebro({ locate: async () => launch, log: () => {}, gatewayWaitMs: 0, ...extra });
+  new Cerebro({ locate: async () => launch, log: () => {}, gatewayWaitMs: 0, fetch: offline, ...extra });
 
 /**
  * Plays the browser and OpenRouter: «signs in» by calling the callback with a code, and swaps that code
@@ -140,8 +149,42 @@ describe('cerebro with a fresh OpenClaw', () => {
     const result = await signingIn().apply({ brain: 'openrouter-free' }, () => {});
     expect(result.ok).toBe(false);
     expect(result.message).toMatch(/50 peticiones al día/);
+    // The other models would say the same.
+    expect(asked(state())).toEqual([BEST]);
     // The brain that worked stays.
     expect(state().model).toBe('groq/openai/gpt-oss-20b');
+  });
+
+  it('changes to the free model the user picks in the menu, and leaves free fallbacks as they are', async () => {
+    const ultra = 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free';
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: BEST, providers: ['openrouter'], calls: [], fallbacks: [SECOND, 'openrouter/free'] }));
+    expect(await signingIn().current()).toEqual({ model: BEST, connected: true });
+    const result = await signingIn().apply({ brain: 'openrouter-free', model: ultra }, () => {});
+    expect(result.ok, result.message).toBe(true);
+    expect(result.status?.model).toBe(ultra);
+    expect(asked(state())).toEqual([ultra]);
+    expect(state().calls.some((c: string) => c.startsWith('models fallbacks'))).toBe(false);
+  });
+
+  it('stays with the model in use when the one picked is busy, without blaming the quota', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: BEST, providers: ['openrouter'], calls: [], down: [SECOND] }));
+    const result = await signingIn().apply({ brain: 'openrouter-free', model: SECOND }, () => {});
+    expect(result).toMatchObject({ ok: false, message: 'Muse Ember 1.1 no contesta ahora mismo. Prueba otro modelo, o este más tarde.' });
+    expect(state().model).toBe(BEST);
+  });
+
+  it('refuses a paid model', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: BEST, providers: ['openrouter'], calls: [] }));
+    expect((await signingIn().apply({ brain: 'openrouter-free', model: 'openrouter/deepseek/deepseek-v4.1-flash' }, () => {})).ok).toBe(false);
+    expect(state().model).toBe(BEST);
+  });
+
+  it('starts with a free DeepSeek when OpenRouter has one, and skips models it no longer has', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: null, providers: ['openrouter'], calls: [], down: ['openrouter/deepseek/deepseek-v4.1-flash:free'] }));
+    const fetch = listing('meta/muse-ember-1.1:free', 'deepseek/deepseek-v4.1-flash:free');
+    const result = await signingIn({ fetch }).apply({ brain: 'openrouter-free' }, () => {});
+    expect(result.ok, result.message).toBe(true);
+    expect(asked(state())).toEqual(['openrouter/deepseek/deepseek-v4.1-flash:free', SECOND]);
   });
 
   it('signs in again when the saved access no longer works', async () => {

@@ -68,7 +68,9 @@ Mónica oye y habla en tu ordenador, pero para pensar usa un modelo de IA a trav
 
 <p align="center"><img src="docs/cerebro.png" width="520" alt="La ventana Cerebro de Mónica con el botón Entrar con OpenRouter"></p>
 
-Se abre OpenRouter en el navegador; creas una cuenta gratis o entras con la tuya. OpenRouter le da a Mónica una clave, que va directa a OpenClaw sin que la veas. Mónica hace una pregunta corta a sus modelos gratis preferidos, en orden, y se queda con el primero que contesta. Deja otros dos de reserva por si ese falla. Mientras espera al navegador, la ventana ofrece abrir otra vez la página de inicio de sesión y un botón **Cancelar**.
+Se abre OpenRouter en el navegador; creas una cuenta gratis o entras con la tuya. OpenRouter le da a Mónica una clave, que va directa a OpenClaw sin que la veas. Mónica hace una pregunta corta a sus modelos gratis preferidos, en orden, y se queda con el primero que contesta. Deja otros dos de reserva por si ese falla. Para cambiar de modelo, bandeja › **Modelo**: salen los recomendados, «Automático» (el que esté libre en cada pregunta) y, en «Más modelos gratis», los demás de OpenRouter. Mónica comprueba que el nuevo contesta y te dice en voz alta con cuál piensa; la prueba gasta una petición.
+
+Mientras espera al navegador, la ventana ofrece abrir otra vez la página de inicio de sesión y un botón **Cancelar**.
 
 **El límite**: OpenRouter da 50 peticiones gratis al día y 20 por minuto a cada cuenta. Una pregunta sencilla gasta una; si Mónica busca algo o usa otras herramientas, gasta varias. Cuando se acaban, Mónica te dice que no le ha llegado respuesta. Los proveedores gratuitos pueden guardar lo que preguntas.
 

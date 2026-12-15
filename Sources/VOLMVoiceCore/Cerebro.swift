@@ -18,6 +18,8 @@ public struct CerebroStatus: Equatable, Sendable {
     public var ready = false
     /// The model is set on Mónica's own agent, where it wins over OpenClaw's default.
     public var pinned = false
+    /// The models OpenClaw turns to when that one fails.
+    public var fallbacks: [String] = []
     /// Providers that already have credentials.
     public var providers: [String] = []
     public init() {}
@@ -147,6 +149,9 @@ public final class CerebroService: @unchecked Sendable {
     private let openURL: @Sendable (URL) -> Void
     private let exchange: OpenRouterSignIn.Exchange?
     private let agent: String
+    private let catalog: Catalog
+    /// OpenRouter's free models, kept for an hour.
+    private var offered: (models: [FreeModel], at: Date)?
     private let lock = NSLock()
     private var busy = false
     private var current: CancelToken?
@@ -154,13 +159,22 @@ public final class CerebroService: @unchecked Sendable {
     /// How long to wait between checks for a Gateway that was just installed (tests use zero).
     private let gatewayWait: Duration
 
+    /// Reads OpenRouter's public list of models.
+    public typealias Catalog = @Sendable () async throws -> Data
+
+    public static let liveCatalog: Catalog = {
+        try await URLSession.shared.data(for: URLRequest(url: FreeModels.listURL, timeoutInterval: 15)).0
+    }
+
     /// `openURL` opens the OpenRouter sign-in in the browser; `agent` is the OpenClaw agent Mónica talks
-    /// to, which can have a model of its own; `exchange` and `gatewayWait` are for tests.
+    /// to, which can have a model of its own; `exchange`, `catalog` and `gatewayWait` are for tests.
     public init(locate: @escaping @Sendable () -> OpenClawCLI?, log: @escaping @Sendable (String) -> Void = { _ in },
                 openURL: @escaping @Sendable (URL) -> Void = { _ in }, agent: String = "main",
-                exchange: OpenRouterSignIn.Exchange? = nil, gatewayWait: Duration = .seconds(3)) {
+                exchange: OpenRouterSignIn.Exchange? = nil, catalog: @escaping Catalog = CerebroService.liveCatalog,
+                gatewayWait: Duration = .seconds(3)) {
         self.locate = locate
         self.agent = agent
+        self.catalog = catalog
         self.gatewayWait = gatewayWait
         self.log = log
         self.openURL = openURL
@@ -182,32 +196,82 @@ public final class CerebroService: @unchecked Sendable {
         s.path = cli.label
         async let version = cli.run(["--version"], timeout: 30)
         async let gateway = cli.run(["gateway", "status", "--json"], timeout: 30)
-        async let models = modelStatus(cli)
-        let v = await version, g = await gateway, (m, scope) = await models
+        async let models = modelInfo(cli)
+        let v = await version, g = await gateway, info = await models
         s.version = v.stdout.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last?
             .replacingOccurrences(of: "OpenClaw ", with: "")
         let state = Brains.gatewayState(Brains.parseJSONTail(g.stdout))
         s.configured = state.configured
         s.running = state.running
         s.service = state.service
-        let info = Brains.parseJSONTail(m.stdout) as? [String: Any]
-        s.model = info?["resolvedDefault"] as? String
-        s.pinned = (info?["modelConfig"] as? [String: Any])?["defaultSource"] as? String == "agent"
-        s.providers = (((info?["auth"] as? [String: Any])?["providers"] as? [[String: Any]]) ?? []).compactMap { $0["provider"] as? String }
+        s.model = info.model
+        s.pinned = info.pinned
+        s.fallbacks = info.fallbacks
+        s.providers = info.providers
         s.brain = Brains.forModel(s.model)?.id
         if s.model != nil, s.configured {
-            s.ready = await cli.run(["models", "status"] + scope + ["--check"], timeout: 60).code == 0
+            s.ready = await cli.run(["models", "status"] + info.scope + ["--check"], timeout: 60).code == 0
         }
         return s
     }
 
-    /// A model set on Mónica's agent wins over OpenClaw's default, so this asks about the agent. A
-    /// session key with an agent OpenClaw does not know falls back to the default.
-    private func modelStatus(_ cli: OpenClawCLI) async -> (CLIResult, [String]) {
-        let scope = ["--agent", agent]
-        let own = await cli.run(["models", "status"] + scope + ["--json"], timeout: 30)
-        if own.code == 0 { return (own, scope) }
-        return (await cli.run(["models", "status", "--json"], timeout: 30), [])
+    private struct ModelInfo: Sendable {
+        var scope: [String]
+        var model: String?
+        var pinned = false
+        var fallbacks: [String] = []
+        var providers: [String] = []
+    }
+
+    /// What OpenClaw says about the model. One set on Mónica's agent wins over OpenClaw's default, so
+    /// this asks about the agent. A session key with an agent OpenClaw does not know falls back to the
+    /// default.
+    private func modelInfo(_ cli: OpenClawCLI) async -> ModelInfo {
+        var info = ModelInfo(scope: ["--agent", agent])
+        var result = await cli.run(["models", "status"] + info.scope + ["--json"], timeout: 30)
+        if result.code != 0 {
+            info.scope = []
+            result = await cli.run(["models", "status", "--json"], timeout: 30)
+        }
+        let json = Brains.parseJSONTail(result.stdout) as? [String: Any]
+        info.model = json?["resolvedDefault"] as? String
+        info.pinned = (json?["modelConfig"] as? [String: Any])?["defaultSource"] as? String == "agent"
+        info.fallbacks = (json?["fallbacks"] as? [String]) ?? []
+        info.providers = (((json?["auth"] as? [String: Any])?["providers"] as? [[String: Any]]) ?? []).compactMap { $0["provider"] as? String }
+        return info
+    }
+
+    /// The model in use and whether there is an OpenRouter account, without the rest of `status`.
+    public func current() async -> (model: String?, connected: Bool) {
+        guard let cli = locate() else { return (nil, false) }
+        let info = await modelInfo(cli)
+        return (info.model, info.providers.contains("openrouter"))
+    }
+
+    /// OpenRouter's free models right now, from its public list; nil when it cannot be read.
+    public func freeModels() async -> [FreeModel]? {
+        let kept = keptModels()
+        if let kept, Date().timeIntervalSince(kept.at) < 3600 { return kept.models }
+        do {
+            let models = FreeModels.parse(try JSONSerialization.jsonObject(with: try await catalog()))
+            if !models.isEmpty {
+                keep(models)
+                return models
+            }
+            log("cerebro: no free models in OpenRouter's list")
+        } catch {
+            log("cerebro: OpenRouter's list of models failed: \(error)")
+        }
+        return kept?.models
+    }
+
+    private func keptModels() -> (models: [FreeModel], at: Date)? {
+        lock.lock(); defer { lock.unlock() }
+        return offered
+    }
+
+    private func keep(_ models: [FreeModel]) {
+        lock.lock(); offered = (models, Date()); lock.unlock()
     }
 
     /// Runs OpenClaw's official rootless installer (Node and OpenClaw in ~/.openclaw, no sudo).
@@ -234,11 +298,14 @@ public final class CerebroService: @unchecked Sendable {
         return Brains.modelIds(Brains.parseJSONTail(result.stdout), provider: brain.provider)
     }
 
-    /// Connects a brain and makes it OpenClaw's default model.
+    /// Connects a brain and makes it OpenClaw's default model, or changes to another of its models.
     public func apply(brain brainId: String, key: String?, model: String?, acceptRisk: Bool, signInAgain: Bool = false,
                       onURL: (@Sendable (URL) -> Void)? = nil,
                       onLine: @escaping @Sendable (String) -> Void) async -> CerebroResult {
         guard let brain = Brains.find(brainId) else { return CerebroResult(ok: false, message: "Ese cerebro no existe.") }
+        if brain.id == "openrouter-free", let model, Brains.forModel(model)?.id != brain.id {
+            return CerebroResult(ok: false, message: "Ese modelo no es gratis.")
+        }
         guard claim() else { return CerebroResult(ok: false, message: "Espera a que termine lo anterior.") }
         let token = CancelToken()
         track(token)
@@ -309,21 +376,31 @@ public final class CerebroService: @unchecked Sendable {
             }
             let fresh = !hasCredentials || signInAgain
             if fresh, let denied = await signIn() { return denied }
-            var found = await firstAnswering(brain.suggested, cli: cli, cancel: token, onLine: onLine)
+            let offered = await freeModels()
+            let choices = FreeModels.choices(offered).main.map(\.id)
+            let wanted = model.map { [$0] } ?? choices
+            let silent = model.map { "\(FreeModels.name(of: $0, offered: offered)) no contesta ahora mismo. Prueba otro modelo, o este más tarde." }
+                ?? "Ningún modelo gratis de OpenRouter contesta ahora mismo. Prueba dentro de un rato."
+            var found = await firstAnswering(wanted, silent: silent, cli: cli, cancel: token, onLine: onLine)
             if found.problem == .unauthorized, !fresh, !token.isCancelled {
                 // The saved access no longer works (revoked, or the account is gone): sign in again.
                 if let denied = await signIn() { return denied }
-                found = await firstAnswering(brain.suggested, cli: cli, cancel: token, onLine: onLine)
+                found = await firstAnswering(wanted, silent: silent, cli: cli, cancel: token, onLine: onLine)
             }
             guard let chosen = found.model else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: found.message) }
             let set = await step("Eligiendo \(chosen)…", ["models", "set", chosen])
             guard set.code == 0 else { return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudo elegir \(chosen)", set)) }
-            // Free models come and go during the day. The old list goes first: it could hold a paid one.
+            // Free models come and go during the day, so there are spares. A list of free ones stays as it
+            // is; any other goes, because it could hold a paid one.
+            let spares = before.fallbacks
+            if spares.contains(where: { $0 != chosen }), spares.allSatisfy({ Brains.forModel($0)?.id == brain.id }) {
+                return await done(onLine)
+            }
             let cleared = await step("Preparando los modelos de reserva…", ["models", "fallbacks", "clear"])
             guard cleared.code == 0 else {
                 return token.isCancelled ? cancelled : CerebroResult(ok: false, message: failure("No se pudieron preparar los modelos de reserva", cleared))
             }
-            let next = brain.suggested.first { $0 != chosen && $0 != Brains.openRouterFree }
+            let next = choices.first { $0 != chosen && $0 != Brains.openRouterFree }
             for spare in [next, Brains.openRouterFree].compactMap({ $0 }) where spare != chosen {
                 _ = await step("De reserva: \(spare)", ["models", "fallbacks", "add", spare])
             }
@@ -349,9 +426,9 @@ public final class CerebroService: @unchecked Sendable {
     }
 
     /// The first of these models that answers, with one short question to each; else why none did.
-    private func firstAnswering(_ models: [String], cli: OpenClawCLI, cancel: CancelToken,
+    private func firstAnswering(_ models: [String], silent: String, cli: OpenClawCLI, cancel: CancelToken,
                                 onLine: @Sendable (String) -> Void) async -> (model: String?, message: String, problem: Brains.AccountProblem?) {
-        var message = "Ningún modelo gratis de OpenRouter contesta ahora mismo. Prueba dentro de un rato."
+        var message = silent
         var problem: Brains.AccountProblem?
         for model in models where !cancel.isCancelled {
             onLine("Probando \(model)…")
@@ -363,6 +440,7 @@ public final class CerebroService: @unchecked Sendable {
             if problem == .unauthorized { return (nil, "OpenRouter no reconoce la cuenta. Vuelve a entrar con OpenRouter.", problem) }
             if problem == .limit {
                 message = "OpenRouter no acepta más preguntas gratis por ahora. El cupo gratis es de 50 peticiones al día; prueba más tarde."
+                break
             }
         }
         return (nil, message, problem)

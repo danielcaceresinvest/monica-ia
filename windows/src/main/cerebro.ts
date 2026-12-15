@@ -5,7 +5,6 @@ import { spawn } from 'node:child_process';
 import type { ApplyRequest, ApplyResult, CerebroStatus } from '../shared/cerebroBridge';
 import {
   type Brain,
-  OPENROUTER_FREE,
   accountProblem,
   brainForModel,
   findBrain,
@@ -18,6 +17,7 @@ import {
   pickModel,
   tryModelArgs,
 } from './brains';
+import { type FreeModel, MODELS_URL, OPENROUTER_FREE, modelChoices, modelName, parseFreeModels } from './freeModels';
 import { type CliResult, OpenClawCli, type Runner, spawnRunner } from './openclawCli';
 import { SignInError, openRouterSignIn } from './signIn';
 import { type OpenClawLaunch, cmdQuote } from './openclawLocate';
@@ -72,7 +72,7 @@ export interface CerebroOptions {
   detach?: (command: string, args: string[], verbatim: boolean) => Promise<boolean>;
   /** Opens a web page in the user's browser (the OpenRouter sign-in). */
   openUrl?: (url: string) => Promise<void> | void;
-  /** For OpenRouter's key exchange; tests replace it. */
+  /** For OpenRouter's key exchange and its list of models; tests replace it. */
   fetch?: typeof fetch;
   /** How long to wait between checks for a Gateway that was just installed (tests use 0). */
   gatewayWaitMs?: number;
@@ -107,6 +107,8 @@ export class Cerebro {
   private busy = false;
   /** Stops the setup in progress (a sign-in waiting for the browser, mostly). */
   private abort: AbortController | null = null;
+  /** OpenRouter's free models, kept for an hour. */
+  private offered: { models: FreeModel[]; at: number } | null = null;
 
   constructor(private readonly options: CerebroOptions) {
     this.runner = options.runner ?? spawnRunner;
@@ -117,32 +119,17 @@ export class Cerebro {
 
   async status(): Promise<CerebroStatus> {
     const launch = await this.cli.launch();
-    if (!launch) return { found: false, configured: false, running: false, service: false, model: null, brain: null, ready: false, pinned: false, providers: [] };
-    // A model set on Mónica's agent wins over OpenClaw's default, so ask about the agent. A session key
-    // with an agent OpenClaw does not know falls back to the default.
-    let agent = ['--agent', this.agent()];
-    const modelStatus = async () => {
-      const result = await this.cli.run(['models', 'status', ...agent, '--json'], { timeoutMs: 30_000 });
-      if (result?.code === 0) return result;
-      agent = [];
-      return this.cli.run(['models', 'status', '--json'], { timeoutMs: 30_000 });
-    };
-    const [version, gateway, models] = await Promise.all([
+    if (!launch) return { found: false, configured: false, running: false, service: false, model: null, brain: null, ready: false, pinned: false, fallbacks: [], providers: [] };
+    const [version, gateway, info] = await Promise.all([
       this.cli.run(['--version'], { timeoutMs: 30_000 }),
       this.cli.run(['gateway', 'status', '--json'], { timeoutMs: 30_000 }),
-      modelStatus(),
+      this.modelInfo(),
     ]);
     const state = gatewayState(parseJsonTail(gateway?.stdout ?? ''));
-    const info = parseJsonTail<{
-      resolvedDefault?: string | null;
-      modelConfig?: { defaultSource?: string };
-      auth?: { providers?: { provider?: string }[] };
-    }>(models?.stdout ?? '');
-    const model = info?.resolvedDefault ?? null;
-    const providers = (info?.auth?.providers ?? []).map((p) => p.provider ?? '').filter(Boolean);
+    const { model, pinned, fallbacks, providers } = info;
     let ready = false;
     if (model && state.configured) {
-      const check = await this.cli.run(['models', 'status', ...agent, '--check'], { timeoutMs: 60_000 });
+      const check = await this.cli.run(['models', 'status', ...info.scope, '--check'], { timeoutMs: 60_000 });
       ready = check?.code === 0;
     }
     return {
@@ -155,9 +142,56 @@ export class Cerebro {
       model,
       brain: brainForModel(model)?.id ?? null,
       ready,
-      pinned: info?.modelConfig?.defaultSource === 'agent',
+      pinned,
+      fallbacks,
       providers,
     };
+  }
+
+  /**
+   * What OpenClaw says about the model. One set on Mónica's agent wins over OpenClaw's default, so this
+   * asks about the agent. A session key with an agent OpenClaw does not know falls back to the default.
+   */
+  private async modelInfo() {
+    let scope = ['--agent', this.agent()];
+    let result = await this.cli.run(['models', 'status', ...scope, '--json'], { timeoutMs: 30_000 });
+    if (result?.code !== 0) {
+      scope = [];
+      result = await this.cli.run(['models', 'status', '--json'], { timeoutMs: 30_000 });
+    }
+    const info = parseJsonTail<{
+      resolvedDefault?: string | null;
+      fallbacks?: string[];
+      modelConfig?: { defaultSource?: string };
+      auth?: { providers?: { provider?: string }[] };
+    }>(result?.stdout ?? '');
+    return {
+      scope,
+      model: info?.resolvedDefault ?? null,
+      pinned: info?.modelConfig?.defaultSource === 'agent',
+      fallbacks: info?.fallbacks ?? [],
+      providers: (info?.auth?.providers ?? []).map((p) => p.provider ?? '').filter(Boolean),
+    };
+  }
+
+  /** The model in use and whether there is an OpenRouter account, without the rest of `status`. */
+  async current(): Promise<{ model: string | null; connected: boolean }> {
+    const { model, providers } = await this.modelInfo();
+    return { model, connected: providers.includes('openrouter') };
+  }
+
+  /** OpenRouter's free models right now, from its public list; null when it cannot be read. */
+  async freeModels(): Promise<FreeModel[] | null> {
+    if (this.offered && Date.now() - this.offered.at < 3600_000) return this.offered.models;
+    try {
+      const response = await (this.options.fetch ?? fetch)(MODELS_URL, { signal: AbortSignal.timeout(15_000) });
+      const models = response.ok ? parseFreeModels(await response.json()) : [];
+      if (models.length) this.offered = { models, at: Date.now() };
+      else this.options.log(`cerebro: no free models in OpenRouter's list (${response.status})`);
+    } catch (error) {
+      this.options.log(`cerebro: OpenRouter's list of models failed: ${String(error)}`);
+    }
+    return this.offered?.models ?? null;
   }
 
   private agent(): string {
@@ -196,12 +230,13 @@ export class Cerebro {
     this.abort?.abort();
   }
 
-  /** Connects a brain and makes it OpenClaw's default model. */
+  /** Connects a brain and makes it OpenClaw's default model, or changes to another of its models. */
   async apply(request: ApplyRequest, events: CerebroEvents | ((line: string) => void)): Promise<ApplyResult> {
     const on: CerebroEvents = typeof events === 'function' ? { line: events } : events;
     const onLine = on.line;
     const brain = findBrain(request.brain);
     if (!brain) return { ok: false, message: 'Ese cerebro no existe.' };
+    if (brain.id === 'openrouter-free' && request.model && brainForModel(request.model) !== brain) return { ok: false, message: 'Ese modelo no es gratis.' };
     if (this.busy) return { ok: false, message: 'Espera a que termine lo anterior.' };
     this.busy = true;
     const abort = new AbortController();
@@ -269,20 +304,27 @@ export class Cerebro {
         const fresh = !hasCredentials || request.signInAgain === true;
         const denied = fresh ? await signIn() : null;
         if (denied) return denied;
-        let found = await this.firstAnswering(brain.suggested, onLine, signal);
+        const offered = await this.freeModels();
+        const choices = modelChoices(offered).main.map((m) => m.id);
+        const wanted = request.model ? [request.model] : choices;
+        const silent = request.model ? `${modelName(request.model, offered)} no contesta ahora mismo. Prueba otro modelo, o este más tarde.` : undefined;
+        let found = await this.firstAnswering(wanted, onLine, signal, silent);
         if (found.problem === 'unauthorized' && !fresh && !signal.aborted) {
           // The saved access no longer works (revoked, or the account is gone): sign in again.
           const again = await signIn();
           if (again) return again;
-          found = await this.firstAnswering(brain.suggested, onLine, signal);
+          found = await this.firstAnswering(wanted, onLine, signal, silent);
         }
         if (!found.model) return stopped() ?? { ok: false, message: found.message };
         const set = await step(`Eligiendo ${found.model}…`, ['models', 'set', found.model]);
         if (set.code !== 0) return stopped() ?? { ok: false, message: failure(`No se pudo elegir ${found.model}`, set) };
-        // Free models come and go during the day. The old list goes first: it could hold a paid one.
+        // Free models come and go during the day, so there are spares. A list of free ones stays as it is;
+        // any other goes, because it could hold a paid one.
+        const spares = before.fallbacks;
+        if (spares.some((m) => m !== found.model) && spares.every((m) => brainForModel(m) === brain)) return this.done(onLine);
         const cleared = await step('Preparando los modelos de reserva…', ['models', 'fallbacks', 'clear']);
         if (cleared.code !== 0) return stopped() ?? { ok: false, message: failure('No se pudieron preparar los modelos de reserva', cleared) };
-        const next = brain.suggested.find((m) => m !== found.model && m !== OPENROUTER_FREE);
+        const next = choices.find((m) => m !== found.model && m !== OPENROUTER_FREE);
         for (const spare of [next, OPENROUTER_FREE]) {
           if (spare && spare !== found.model) await step(`De reserva: ${spare}`, ['models', 'fallbacks', 'add', spare]);
         }
@@ -314,8 +356,9 @@ export class Cerebro {
     models: string[],
     onLine: (line: string) => void,
     signal: AbortSignal,
+    silent = 'Ningún modelo gratis de OpenRouter contesta ahora mismo. Prueba dentro de un rato.',
   ): Promise<{ model: string | null; message: string; problem: ReturnType<typeof accountProblem> }> {
-    let message = 'Ningún modelo gratis de OpenRouter contesta ahora mismo. Prueba dentro de un rato.';
+    let message = silent;
     let problem: ReturnType<typeof accountProblem> = null;
     for (const model of models) {
       if (signal.aborted) break;
@@ -328,6 +371,7 @@ export class Cerebro {
       if (problem === 'unauthorized') return { model: null, message: 'OpenRouter no reconoce la cuenta. Vuelve a entrar con OpenRouter.', problem };
       if (problem === 'limit') {
         message = 'OpenRouter no acepta más preguntas gratis por ahora. El cupo gratis es de 50 peticiones al día; prueba más tarde.';
+        break;
       }
     }
     return { model: null, message, problem };

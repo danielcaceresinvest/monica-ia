@@ -18,6 +18,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     @Published private(set) var stageOpen = false
     /// A newer version waiting to be installed, for the menu.
     @Published private(set) var updateAvailable: String?
+    /// The «Modelo» menu.
+    @Published private(set) var modelMenu = ModelMenu()
     /// Everything in `config.json`. Changes are saved and applied as they happen.
     @Published var prefs = Settings.load() { didSet { prefs.save(); applyPrefs() } }
 
@@ -44,6 +46,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private let updateWindow = UpdateWindowController()
     private var updateSink: AnyCancellable?
     private var updateTimer: Timer?
+    private var modelTimer: Timer?
     private lazy var stage: StageController = {
         let stage = StageController { [unowned self] in
             StageView(vm: self.islandModel, orb: self.orb, onTap: { [weak self] in self?.orbTapped() }, onAnswer: { [weak self] in self?.answerCard($0) })
@@ -98,7 +101,15 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         }
 
         bridge.start()
-        cerebroWindow.vm.onBrainChanged = { [weak self] in self?.reconnect() }
+        cerebroWindow.vm.onBrainChanged = { [weak self] in
+            self?.reconnect()
+            self?.refreshModels()
+        }
+        // Free models come and go: look again a few times a day.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.refreshModels() }
+        modelTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshModels() }
+        }
         updateSink = updateWindow.updater.$state.sink { [weak self] state in
             switch state {
             case .available(let r), .downloading(let r, _): self?.updateAvailable = r.version
@@ -303,6 +314,34 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     func openLog() { NSWorkspace.shared.open(Log.url) }
     func openSettings() { settingsWindow.show(model: self) }
     func openCerebro() { cerebroWindow.show() }
+
+    /// Asks OpenClaw for the model in use and OpenRouter for the free ones, for the «Modelo» menu.
+    private func refreshModels() {
+        let service = cerebroWindow.vm.service
+        Task {
+            let (model, connected) = await service.current()
+            let offered = connected ? await service.freeModels() : nil
+            // A change of model started meanwhile knows better.
+            guard modelMenu.switching == nil else { return }
+            modelMenu = ModelMenu(known: true, connected: connected, current: model, offered: offered)
+        }
+    }
+
+    /// The «Modelo» menu: changes to another free model if it answers, and says how it went.
+    func chooseModel(_ id: String) {
+        guard modelMenu.switching == nil, id != modelMenu.current else { return }
+        modelMenu.switching = id
+        Log.write("model: changing to \(id)")
+        let service = cerebroWindow.vm.service
+        Task {
+            let result = await service.apply(brain: "openrouter-free", key: nil, model: id, acceptRisk: false, onLine: { _ in })
+            let text = modelMenu.switchedText(ok: result.ok, message: result.message, chosen: id)
+            if let model = result.status?.model { modelMenu.current = model }
+            modelMenu.switching = nil
+            Log.write("model: \(result.message)")
+            if !controller.announce(text, at: now) { pendingAnnouncements.append(text) }
+        }
+    }
 
     /// The update window; `check` asks GitHub again first.
     func openUpdate(check: Bool) {

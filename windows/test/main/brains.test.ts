@@ -169,11 +169,13 @@ describe('openclaw output', () => {
 
 describe('signing in without keys', () => {
   it('tries a model with one request, and tells the account from the model when it fails', () => {
-    expect(tryModelArgs('openrouter/free').join(' ')).toMatch(/^infer model run --local --model openrouter\/free --prompt /);
+    expect(tryModelArgs('openrouter/free').join(' ')).toMatch(/^infer model run --local --thinking low --model openrouter\/free --prompt /);
     // What OpenClaw 2026.9.4 says for a key OpenRouter does not know.
     const said = (reason: string) => accountProblem({ stdout: '', stderr: `No text output returned for provider "openrouter" model "x": ${reason}` });
     expect(said('401 User not found..')).toBe('unauthorized');
-    expect(said('429 Rate limit exceeded')).toBe('limit');
+    expect(said('429 Rate limit exceeded: free-models-per-day')).toBe('limit');
+    // Seen with Gemma: that model is busy, and the account still has requests left.
+    expect(said('429 Provider returned error\ngoogle/gemma-4-31b-it:free is temporarily rate-limited upstream.')).toBeNull();
     expect(said('503 Provider returned error')).toBeNull();
   });
 
