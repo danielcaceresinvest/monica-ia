@@ -9,6 +9,9 @@
 //   "muere"    the process exits mid-turn
 //   "lento"    a long answer streamed slowly (to test cancelling)
 //   anything else: repeats what it heard
+// With `archived` in the state file (FAKE_OPENCLAW_STATE) it refuses every prompt until
+// `gateway call sessions.patch` restores the session.
+import fs from 'node:fs';
 import readline from 'node:readline';
 
 // Anything but `acp` is the command-line side (status, onboard, models …).
@@ -36,7 +39,20 @@ async function stream(turn, pieces) {
   return !turn.cancelled;
 }
 
+const archived = () => {
+  try {
+    return JSON.parse(fs.readFileSync(process.env.FAKE_OPENCLAW_STATE, 'utf8')).archived === true;
+  } catch {
+    return false;
+  }
+};
+
 async function prompt(id, text) {
+  if (archived()) {
+    const details = 'Session "agent:main:voz" is archived. Restore it before starting new work.';
+    send({ id, error: { code: -32603, message: 'Internal error', data: { details } } });
+    return;
+  }
   const turn = { id, cancelled: false };
   pending = turn;
   const lower = text.toLowerCase();

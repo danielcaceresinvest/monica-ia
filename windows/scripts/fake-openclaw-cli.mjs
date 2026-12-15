@@ -77,6 +77,17 @@ if (first === '--version') {
     state.service = true;
     out({ ok: true, installed: true });
   }
+} else if (first === 'gateway' && second === 'call') {
+  const params = JSON.parse(value('--params') ?? '{}');
+  if (third === 'sessions.describe') {
+    out({ session: { key: params.key, sessionId: 'fake-id', archived: state.archived === true } });
+  } else if (third === 'sessions.patch' && params.expectedSessionId === 'fake-id' && !state.archiveStuck) {
+    state.archived = params.archived;
+    out({ ok: true, key: params.key });
+  } else {
+    process.stderr.write('Gateway call failed: INVALID_REQUEST\n');
+    code = 1;
+  }
 } else if (first === 'onboard') {
   if (!has('--accept-risk')) {
     process.stderr.write('Non-interactive onboarding requires --accept-risk\n');

@@ -1,8 +1,12 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ACPUpdate } from '../../src/core';
 import { OpenClawBridge } from '../../src/main/openclawBridge';
+import { OpenClawCli } from '../../src/main/openclawCli';
 import type { OpenClawLaunch } from '../../src/main/openclawLocate';
+import { restoreSession } from '../../src/main/sessionRestore';
 
 const fake = path.resolve(__dirname, '../../scripts/fake-openclaw.mjs');
 const launch: OpenClawLaunch = { command: process.execPath, prefix: [fake], sessionCwd: process.cwd(), viaCmd: false, label: 'fake' };
@@ -26,10 +30,17 @@ class Rig {
   errors: [number, string][] = [];
   ups = 0;
   downs = 0;
+  restores = 0;
   bridge: OpenClawBridge;
 
   constructor(locate: () => Promise<OpenClawLaunch | null> = async () => launch) {
-    this.bridge = new OpenClawBridge({ sessionKey: 'agent:main:voz', locate, log: (m) => this.logs.push(m), backoff: 50, maxBackoff: 200 });
+    const log = (m: string) => this.logs.push(m);
+    const cli = new OpenClawCli(locate);
+    const restore = (key: string) => {
+      this.restores++;
+      return restoreSession((args, options) => cli.run(args, options), key, log);
+    };
+    this.bridge = new OpenClawBridge({ sessionKey: 'agent:main:voz', locate, log, restoreSession: restore, backoff: 50, maxBackoff: 200 });
     this.bridge.onUp = () => this.ups++;
     this.bridge.onDown = () => this.downs++;
     this.bridge.onUpdate = (u) => this.updates.push(u);
@@ -115,6 +126,61 @@ describe('OpenClaw bridge', () => {
     await waitFor(() => r.logs.filter((l) => l === 'openclaw not found').length >= 2);
     installed = true;
     await waitFor(() => r.ups === 1, 5000);
+  });
+
+  describe('with the conversation archived', () => {
+    const file = path.join(os.tmpdir(), `volm-bridge-${process.pid}.json`);
+    const archive = (extra: object = {}) => {
+      fs.writeFileSync(file, JSON.stringify({ configured: true, model: 'fake/eco', providers: ['fake'], calls: [], archived: true, ...extra }));
+      process.env.FAKE_OPENCLAW_STATE = file;
+    };
+    afterEach(() => {
+      delete process.env.FAKE_OPENCLAW_STATE;
+      fs.rmSync(file, { force: true });
+    });
+
+    it('brings it back and answers the same prompt', async () => {
+      archive();
+      const r = rig();
+      r.bridge.start();
+      await waitFor(() => r.ups === 1);
+      const id = r.bridge.prompt('hola');
+      await waitFor(() => r.done.length === 1, 8000);
+      expect(r.done).toEqual([[id, 'end_turn']]);
+      expect(r.errors).toEqual([]);
+      expect(r.text()).toContain('Has dicho: hola.');
+      // The next one goes straight through.
+      r.bridge.prompt('otra');
+      await waitFor(() => r.done.length === 2);
+      expect(r.restores).toBe(1);
+    });
+
+    it('reports the real reason, once, when it cannot', async () => {
+      archive({ archiveStuck: true });
+      const r = rig();
+      r.bridge.start();
+      await waitFor(() => r.ups === 1);
+      const id = r.bridge.prompt('hola');
+      await waitFor(() => r.errors.length === 1, 8000);
+      expect(r.errors).toEqual([[id, 'Session "agent:main:voz" is archived. Restore it before starting new work.']]);
+      expect(r.restores).toBe(1);
+    });
+
+    it('forgets a prompt cancelled while it comes back', async () => {
+      archive();
+      const r = rig();
+      r.bridge.start();
+      await waitFor(() => r.ups === 1);
+      r.bridge.prompt('hola');
+      await waitFor(() => r.restores === 1);
+      r.bridge.cancel();
+      await waitFor(() => r.logs.some((l) => l.includes('is back from the archive')), 8000);
+      const id = r.bridge.prompt('otra');
+      await waitFor(() => r.done.length === 1);
+      expect(r.done).toEqual([[id, 'end_turn']]);
+      expect(r.text()).not.toContain('hola');
+      expect(r.text()).toContain('Has dicho: otra.');
+    });
   });
 
   it('restarts on request', async () => {

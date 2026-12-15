@@ -25,7 +25,9 @@ import { ModelManager, extractInWorker, findRecognizer, findVoice, modelDir } fr
 import { OpenClawBridge } from './openclawBridge';
 import { Cerebro } from './cerebro';
 import { locateOpenClaw } from './openclawLocate';
+import { OpenClawCli } from './openclawCli';
 import { PushToTalk, pttKey } from './pushToTalk';
+import { restoreSession } from './sessionRestore';
 import { type Settings, SettingsStore, StateStore } from './settings';
 import { SpeechOut } from './speechOut';
 import { TrayMenu } from './tray';
@@ -108,6 +110,12 @@ export class AppModel implements ConversationEffects {
       extraArgs: this.prefs.openclawArgs,
       log: logger.write,
       locate: () => this.locate(),
+      restoreSession: async (key) => {
+        // With extra arguments the bridge may talk to a remote Gateway; these commands would reach the local one.
+        if (this.prefs.openclawArgs.length > 0) return false;
+        const cli = new OpenClawCli(() => this.locate());
+        return restoreSession((args, options) => cli.run(args, options), key, logger.write);
+      },
     });
     // To try updates out: VOLM_VERSION and VOLM_UPDATE_API stand in for the app's version and GitHub,
     // and VOLM_UPDATE_PLATFORM pretends another system, downloading its installer without running it.
