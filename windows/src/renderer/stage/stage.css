@@ -10,6 +10,7 @@ body {
 #stage {
   --unit: min(100vw / 16, 100vh / 9);
   --column: min(84vw, calc(var(--unit) * 13));
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -20,13 +21,20 @@ body {
   text-align: center;
 }
 
-canvas.orb {
-  width: calc(var(--unit) * 3.2);
-  height: calc(var(--unit) * 3.2);
+/* The whole lower part of the window lights up; a click on it talks. */
+canvas.light {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 58%;
   cursor: pointer;
 }
 
+/* A little above the middle, clear of the light. */
 .content {
+  position: relative;
+  pointer-events: none;
+  margin-bottom: calc(var(--unit) * 1.5);
   --gap: calc(var(--unit) * 0.32);
   width: var(--column);
   display: flex;
@@ -39,13 +47,13 @@ canvas.orb {
 }
 
 .you .slot-body {
-  font-size: calc(var(--unit) * 0.26);
+  font-size: calc(var(--unit) * 0.32);
 }
 
 .her .slot-body {
-  font-size: calc(var(--unit) * 0.46);
+  font-size: calc(var(--unit) * 0.52);
   font-weight: 500;
-  max-height: calc(5 * 1.3em);
+  max-height: calc(5 * 1.3em + 2 * var(--air));
 }
 
 .card-slot {
@@ -53,21 +61,16 @@ canvas.orb {
 }
 
 .card-slot .card {
+  pointer-events: auto;
   zoom: max(1, calc(var(--unit) / 42px));
 }
 
 .status {
-  font-size: calc(var(--unit) * 0.2);
+  font-size: calc(var(--unit) * 0.22);
   gap: calc(var(--unit) * 0.14);
 }
 
-.status .dot {
-  width: calc(var(--unit) * 0.12);
-  height: calc(var(--unit) * 0.12);
-}
-
-/* On stage the dot takes the accent unless she is offline, as in the Mac app. */
-.status .dot-thinking,
-.status .dot-listening {
-  background: var(--accent);
+/* Nothing said yet: the invitation to talk is all there is, so it takes the room. */
+.content:not(:has(.slot:not(.is-hidden))) .status {
+  font-size: calc(var(--unit) * 0.46);
 }

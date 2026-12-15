@@ -1,16 +1,17 @@
-// "Modo clase": a big window with the orb and large subtitles. Double-click or F11 for full screen.
+// "Modo clase": a big window that lights up, with large subtitles. Double-click or F11 for full screen.
 import '../../ui/base.css';
 import './stage.css';
-import { Conversation, connectOrb, volm } from '../../ui/view';
+import { Conversation, connectLight, volm } from '../../ui/view';
 
 const stage = document.getElementById('stage')!;
-const canvas = stage.querySelector<HTMLCanvasElement>('canvas.orb')!;
+const canvas = stage.querySelector<HTMLCanvasElement>('canvas.light')!;
 const conversation = new Conversation(stage.querySelector('.content')!);
-const orb = connectOrb(canvas);
+const light = connectLight(canvas);
+light.show(true);
 
 volm.onView((view) => {
-  orb.mode = view.state;
-  orb.ring = view.followUpProgress;
+  light.model.mode = view.state;
+  light.model.ring = view.followUpProgress;
   conversation.update(view);
 });
 

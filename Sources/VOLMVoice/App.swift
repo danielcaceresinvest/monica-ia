@@ -44,9 +44,28 @@ struct VOLMVoiceApp: App {
             Button("Salir de VOLM Voice") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         } label: {
-            Image(systemName: "waveform.circle")
+            Image(nsImage: Self.menuBarIcon)
         }
     }
+
+    /// The "ó" of her name: a ring and, for its accent, a drop. A template, so the menu bar colours it.
+    private static let menuBarIcon: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.set()
+            let ring = NSBezierPath(ovalIn: NSRect(x: 4.1, y: 1.9, width: 8.6, height: 8.6))
+            ring.lineWidth = 2
+            ring.stroke()
+            // Round at both ends, the lower one wider, leaning like an accent.
+            let drop = NSBezierPath()
+            drop.appendArc(withCenter: NSPoint(x: 9.7, y: 13.6), radius: 1.2, startAngle: 133, endAngle: 337)
+            drop.appendArc(withCenter: NSPoint(x: 11.4, y: 16), radius: 0.7, startAngle: -23, endAngle: 133)
+            drop.close()
+            drop.fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }()
 
     /// One model in the «Modelo» menu, ticked when it is the one in use.
     private func modelChoice(_ entry: ModelMenu.Entry) -> some View {

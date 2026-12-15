@@ -74,7 +74,7 @@ final class AudioIO {
         return Double(20 * log10(max(rms, 1e-7)))
     }
 
-    /// Maps decibels to the 0…1 level the orb uses.
+    /// Maps decibels to the 0…1 level the light uses.
     static func level(_ db: Double) -> Double {
         min(1, max(0, (db + 55) / 40))
     }

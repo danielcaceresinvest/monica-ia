@@ -198,7 +198,7 @@ function chime(): void {
   }
 }
 
-// Output level for the orb, only while she talks.
+// Output level for the light, only while she talks.
 const scratch = new Float32Array(analyser.fftSize);
 let quiet = true;
 setInterval(() => {

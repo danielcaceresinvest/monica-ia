@@ -6,7 +6,9 @@
   --field: #fff;
   --bg: #f4f2ee;
   --card: #fbfaf7;
-  --accent: #e2231a;
+  --accent: #3f6ac0;
+  --on-accent: #fff;
+  --error: #c2321f;
   --ok: #2f7d4f;
   --warn: #a86b00;
   font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
@@ -23,6 +25,9 @@
     --card: #1d1c1a;
     --ok: #6cc28f;
     --warn: #e0a640;
+    --accent: #8fb4f0;
+    --on-accent: #06122b;
+    --error: #ff7a66;
   }
 }
 
@@ -197,7 +202,7 @@ button.primary {
   margin-top: 6px;
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 button.link {
@@ -219,7 +224,7 @@ button:disabled {
 }
 
 #message.error {
-  color: var(--accent);
+  color: var(--error);
 }
 
 #message.ok {

@@ -9,18 +9,22 @@ export interface ViewState {
   notice: string | null;
 }
 
+/** `island` floats under the top edge with every corner round; `notch` hangs from it. */
+export type Shape = 'island' | 'notch';
+
 export interface Levels {
   input: number;
   output: number;
 }
 
-/** Orb settings and the optional licensed fonts, as file URLs. */
+/** The island's shape, the light's settings and the optional licensed font, as a file URL. */
 export interface Look {
+  shape: Shape;
   viscosity: number;
   turbulence: number;
   reaction: number;
   cut: boolean;
-  fonts: { grotesk: string | null; mono: string | null };
+  fonts: { grotesk: string | null };
 }
 
 /** What the island and stage pages expose as `window.volm`. */

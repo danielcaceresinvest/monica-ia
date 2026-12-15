@@ -21,7 +21,7 @@ import { briefingDue, dayStamp, shiftTime } from './briefing';
 import { EngineHost } from './engineHost';
 import { parseLink } from './links';
 import type { Log } from './log';
-import { ModelManager, extractInWorker, findRecognizer, findVoice, modelDir } from './models';
+import { ModelManager, type VoiceSpec, extractInWorker, findRecognizer, findVoice, modelDir, voiceMeanwhile } from './models';
 import { OpenClawBridge } from './openclawBridge';
 import { agentOf } from './brains';
 import { Cerebro } from './cerebro';
@@ -44,7 +44,7 @@ export interface AppPaths {
   out: string;
 }
 
-/** Maps decibels to the 0…1 level the orb uses. */
+/** Maps decibels to the 0…1 level the light uses. */
 export function level(db: number): number {
   return Math.min(1, Math.max(0, (db + 55) / 40));
 }
@@ -428,13 +428,17 @@ export class AppModel implements ConversationEffects {
 
   private async loadVoice(): Promise<void> {
     const voice = findVoice(this.prefs.voice);
+    const useVoice = (v: VoiceSpec) =>
+      this.engine.setVoice({ kind: v.kind, dir: modelDir(this.paths.models, v.model), model: v.onnx, speaker: v.speaker, speed: this.prefs.voiceSpeed });
+    const meanwhile = voiceMeanwhile(this.paths.models, voice);
+    if (meanwhile) useVoice(meanwhile);
     try {
-      const dir = await this.models.ensure(voice.model, (f) => this.setNotice('tts', `Descargando la voz de Mónica · ${Math.round(f * 100)} %`));
+      await this.models.ensure(voice.model, (f) => this.setNotice('tts', `Descargando la voz de Mónica · ${Math.round(f * 100)} %`));
       this.retryMinutes.tts = 1;
       // The user may have picked another voice while this one downloaded; the last choice wins.
       if (findVoice(this.prefs.voice).id !== voice.id) return;
       this.setNotice('tts', 'Preparando la voz');
-      this.engine.setVoice({ dir, model: voice.onnx, speaker: voice.speaker, speed: this.prefs.voiceSpeed });
+      useVoice(voice);
     } catch (error) {
       this.logger.write(`voice download failed: ${String(error)}`);
       if (findVoice(this.prefs.voice).id !== voice.id) return;

@@ -11,31 +11,47 @@ final class IslandViewModel: ObservableObject {
         didSet {
             let wasOpen = Self.isOpen(oldValue), isOpen = Self.isOpen(state)
             if wasOpen != isOpen { animation = isOpen ? IslandMetrics.morph : IslandMetrics.close } else { animation = IslandMetrics.settle }
+            followWords()
         }
     }
     /// How the next layout change moves: bouncy when opening, no overshoot when closing.
     private(set) var animation = IslandMetrics.settle
-    @Published var subtitles = Subtitles(status: "Conectando")
-    @Published var notchWidth: CGFloat = 0
-    @Published var notchHeight: CGFloat = 0
+    @Published var subtitles = Subtitles(status: "Conectando") { didSet { followWords() } }
+    /// When each word lights up.
+    private(set) var yourWords = WordTrack(.heard)
+    private(set) var herWords = WordTrack(.spoken)
+    /// The screen's top edge and the shape she takes there.
+    @Published var top = ScreenTop(cutout: .none)
+    @Published var shape = IslandShape.island
+    var placement: ScreenTop.Placement { top.placement(shape) }
+
+    private func followWords() {
+        let now = Date.timeIntervalSinceReferenceDate
+        yourWords.update(subtitles.you, at: now)
+        herWords.update(subtitles.her, at: now)
+        if state != .speaking { herWords.finish(at: now) }
+    }
 }
 
 enum IslandMetrics {
     /// The panel never resizes; the island grows and shrinks inside it.
     static let panelSize = CGSize(width: 580, height: 480)
     static let openWidth: CGFloat = 430
-    /// At rest the island sits entirely behind the hardware notch, a little smaller so nothing peeks out.
-    static let restInsetWidth: CGFloat = 12
-    static let restInsetHeight: CGFloat = 3
+    static let textWidth: CGFloat = 362
+    /// How high the light can reach.
+    static let lightHeight: CGFloat = 148
     /// Opening bounces. Closing must not: any overshoot would pull the island in behind the notch.
+    /// It also waits for the words to leave.
     static let morph = Animation.spring(response: 0.48, dampingFraction: 0.72)
-    static let close = Animation.smooth(duration: 0.42)
+    static let close = Animation.smooth(duration: 0.42).delay(0.2)
     static let settle = Animation.spring(response: 0.36, dampingFraction: 0.86)
 }
 
-/// The shape that hangs from the top of the screen: small concave ears where it meets the edge,
-/// round convex corners at the bottom. Both radii animate.
-struct NotchShape: Shape {
+/// Her outline. The island is round on every corner. The notch hangs from the top of the screen: small
+/// concave ears where it meets the edge, round convex corners at the bottom. Both radii animate.
+struct IslandOutline: Shape {
+    let shape: IslandShape
+    /// Of the ears; the island has none.
     var topRadius: CGFloat
     var bottomRadius: CGFloat
 
@@ -45,6 +61,9 @@ struct NotchShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
+        if shape == .island {
+            return Path(roundedRect: rect, cornerRadius: max(0, min(bottomRadius, rect.height / 2, rect.width / 2)), style: .continuous)
+        }
         let t = max(0, min(topRadius, rect.width / 4, rect.height))
         let b = max(0, min(bottomRadius, rect.height / 2, (rect.width - 2 * t) / 2))
         var p = Path()
@@ -58,22 +77,6 @@ struct NotchShape: Shape {
         p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - t, y: rect.minY))
         p.closeSubpath()
         return p
-    }
-}
-
-private struct BlurFade: ViewModifier {
-    let active: Bool
-    func body(content: Content) -> some View {
-        content
-            .blur(radius: active ? 10 : 0)
-            .opacity(active ? 0 : 1)
-            .scaleEffect(active ? 0.86 : 1, anchor: .top)
-    }
-}
-
-private extension AnyTransition {
-    static var blurFade: AnyTransition {
-        .modifier(active: BlurFade(active: true), identity: BlurFade(active: false))
     }
 }
 
@@ -121,18 +124,9 @@ struct CardView: View {
     private let paper = Color(nsColor: Palette.paper)
     private let accent = Color(nsColor: Palette.accent)
 
-    private func mono(_ size: CGFloat) -> Font {
-        Fonts.mono.map { Font.custom($0, size: size * scale) } ?? .system(size: size * scale, design: .monospaced)
-    }
-
-    private func grotesk(_ size: CGFloat) -> Font {
-        Fonts.grotesk.map { Font.custom($0, size: size * scale) } ?? .system(size: size * scale)
-    }
-
     private func answer(_ label: String, filled: Bool, yes: Bool) -> some View {
-        Text(label.uppercased())
-            .font(mono(9))
-            .kerning(1.1)
+        Text(label)
+            .font(Fonts.text(13 * scale, weight: .medium))
             .foregroundStyle(filled ? Color(nsColor: Palette.onAccent) : paper)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8 * scale)
@@ -150,12 +144,12 @@ struct CardView: View {
                     .frame(width: 18 * scale)
                 VStack(alignment: .leading, spacing: 3 * scale) {
                     Text(card.title)
-                        .font(grotesk(13))
+                        .font(Fonts.text(13 * scale))
                         .foregroundStyle(paper)
                         .lineLimit(2)
                     if !card.detail.isEmpty {
                         Text(card.detail)
-                            .font(mono(10))
+                            .font(Fonts.text(12 * scale))
                             .foregroundStyle(paper.opacity(0.62))
                             .lineLimit(3)
                     }
@@ -179,29 +173,10 @@ struct CardView: View {
 
 struct IslandView: View {
     @ObservedObject var vm: IslandViewModel
-    let orb: OrbModel
+    let light: LightModel
     let onTap: () -> Void
     let onAnswer: (Bool) -> Void
     let onSize: (CGSize) -> Void
-
-    private let paper = Color(nsColor: Palette.paper)
-    private let accent = Color(nsColor: Palette.accent)
-
-    private func mono(_ size: CGFloat) -> Font {
-        Fonts.mono.map { Font.custom($0, size: size) } ?? .system(size: size, design: .monospaced)
-    }
-
-    private func grotesk(_ size: CGFloat) -> Font {
-        Fonts.grotesk.map { Font.custom($0, size: size) } ?? .system(size: size)
-    }
-
-    private var dotColor: Color {
-        switch vm.state {
-        case .offline: return paper.opacity(0.3)
-        case .thinking, .listening: return paper
-        default: return accent
-        }
-    }
 
     /// Changes when the island needs another line, so height changes spring instead of jumping.
     private var layoutKey: Int {
@@ -210,88 +185,68 @@ struct IslandView: View {
     }
 
     var body: some View {
-        let hasNotch = vm.notchHeight > 0
-        let barHeight = hasNotch ? vm.notchHeight : 0
-        let closedWidth = hasNotch ? max(40, vm.notchWidth - IslandMetrics.restInsetWidth) : 120
-        let closedHeight = hasNotch ? max(0, vm.notchHeight - IslandMetrics.restInsetHeight) : 0
+        let place = vm.placement
         let open = IslandViewModel.isOpen(vm.state)
-        // The drop glows past its outline, so its canvas is larger than the 60 pt the layout keeps for it.
-        let orbSize: CGFloat = open ? 76 : 8
-        let topRadius: CGFloat = open ? 12 : 7
-        let textWidth = IslandMetrics.openWidth - 2 * topRadius - 44
+        let floats = vm.shape == .island
+        let topRadius: CGFloat = floats ? 0 : open ? 12 : 7
+        let textWidth = IslandMetrics.textWidth
 
         VStack(spacing: 0) {
-            Color.clear.frame(height: open ? barHeight : closedHeight)
+            Color.clear.frame(height: open ? place.covered : place.restHeight)
             if open {
                 VStack(spacing: 8) {
-                    Color.clear.frame(width: 60, height: 66)
                     if !vm.subtitles.you.isEmpty {
-                        Text(vm.subtitles.you)
-                            .font(mono(11))
-                            .foregroundStyle(paper.opacity(0.62))
-                            .lineLimit(2)
-                            .truncationMode(.head)
+                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: 13)
                             .frame(width: textWidth)
-                            .transition(.blurFade)
+                            .transition(.split)
                     }
                     if !vm.subtitles.her.isEmpty {
-                        Text(vm.subtitles.her)
-                            .font(grotesk(15))
-                            .foregroundStyle(paper)
-                            .lineLimit(4)
-                            .truncationMode(.head)
-                            .lineSpacing(2)
+                        HerWords(words: vm.herWords.words, size: 17, lines: 4)
                             .frame(width: textWidth)
-                            .transition(.blurFade)
+                            .transition(.split)
                     }
                     if let card = vm.subtitles.card {
                         CardView(card: card, width: textWidth, onAnswer: onAnswer)
                             .padding(.vertical, 2)
-                            .transition(.blurFade)
+                            .transition(.focus)
                     }
-                    HStack(spacing: 6) {
-                        if let flavor = vm.subtitles.flavor, vm.state == .thinking {
-                            Image(systemName: flavor.symbol)
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(paper)
-                                .transition(.blurFade)
-                        } else {
-                            Circle().fill(dotColor).frame(width: 5, height: 5)
-                        }
-                        Text(vm.subtitles.status.uppercased())
-                            .font(mono(9))
-                            .kerning(1.1)
-                            .foregroundStyle(paper.opacity(0.62))
-                            .lineLimit(1)
-                    }
-                    .frame(width: textWidth)
+                    StatusLine(subtitles: vm.subtitles, state: vm.state, size: 11)
+                        .frame(width: textWidth)
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 18)
-                .transition(.blurFade)
+                .padding(.top, place.covered > 0 ? 12 : 22)
+                // Room at the bottom for the light to show without words on top.
+                .padding(.bottom, 52)
+                .transition(.focus)
             }
         }
-        .frame(width: open ? IslandMetrics.openWidth : closedWidth)
-        .background(Color.black)
-        .clipShape(NotchShape(topRadius: topRadius, bottomRadius: open ? 32 : 11))
-        .overlay(alignment: .top) {
-            // At rest the orb hides inside the notch; it grows out of it as the island opens.
-            OrbView(model: orb)
-                .frame(width: orbSize, height: orbSize)
-                .padding(.top, open ? barHeight - 4 : max(0, (closedHeight - orbSize) / 2))
+        .frame(width: open ? IslandMetrics.openWidth : place.restWidth)
+        .background(alignment: .bottom) {
+            // The light comes up from the lower edge, behind the words.
+            LightView(model: light, active: open)
+                .frame(height: IslandMetrics.lightHeight)
+                .padding(.horizontal, topRadius)
                 .opacity(open ? 1 : 0)
+                .allowsHitTesting(false)
         }
+        .background(Color.black)
+        .clipShape(IslandOutline(shape: vm.shape, topRadius: topRadius, bottomRadius: open ? (floats ? 38 : 32) : (floats ? place.restHeight / 2 : 11)))
         .background(alignment: .top) {
-            // The resting shape is always there, so the island can never look smaller than the notch.
-            NotchShape(topRadius: 7, bottomRadius: 11)
-                .fill(Color.black)
-                .frame(width: closedWidth, height: closedHeight)
+            // The resting shape is always there, so she can never look smaller than the notch she hangs from.
+            if !floats {
+                IslandOutline(shape: .notch, topRadius: 7, bottomRadius: 11)
+                    .fill(Color.black)
+                    .frame(width: place.restWidth, height: place.restHeight)
+            }
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { onSize($0) }
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+        .padding(.top, open ? place.openTop : place.restTop)
         .animation(vm.animation, value: open ? layoutKey : -1)
+        .opacity(open || !place.fades ? 1 : 0)
+        .animation(open ? .easeOut(duration: 0.12) : .easeIn(duration: 0.14).delay(0.5), value: open)
         .frame(width: IslandMetrics.panelSize.width, height: IslandMetrics.panelSize.height, alignment: .top)
     }
 }
@@ -315,7 +270,24 @@ final class IslandPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Pins a fixed transparent panel to the top of the notch screen. The island animates inside it;
+private extension NSScreen {
+    /// What this screen's top edge is like.
+    var top: ScreenTop {
+        var panel: (width: Int, height: Int)?
+        if let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber, CGDisplayIsBuiltin(number.uint32Value) != 0 {
+            let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+            let modes = CGDisplayCopyAllDisplayModes(number.uint32Value, options) as? [CGDisplayMode] ?? []
+            // kDisplayModeNativeFlag: the panel's own pixels, whatever the resolution in use.
+            panel = modes.first { $0.ioFlags & 0x0200_0000 != 0 }.map { ($0.pixelWidth, $0.pixelHeight) }
+        }
+        var cutoutWidth: CGFloat = 0
+        if let left = auxiliaryTopLeftArea, let right = auxiliaryTopRightArea { cutoutWidth = max(0, right.minX - left.maxX) }
+        return ScreenTop(panel: panel, barHeight: safeAreaInsets.top, cutoutWidth: cutoutWidth,
+                         menuBarHeight: max(NSStatusBar.system.thickness, frame.maxY - visibleFrame.maxY))
+    }
+}
+
+/// Pins a fixed transparent panel to the top of the screen. The island animates inside it;
 /// the panel only takes clicks while the pointer is over the island itself.
 @MainActor
 final class IslandController {
@@ -325,9 +297,9 @@ final class IslandController {
     private var mouseTimer: Timer?
     private var bag = Set<AnyCancellable>()
 
-    init(vm: IslandViewModel, orb: OrbModel, onTap: @escaping () -> Void, onAnswer: @escaping (Bool) -> Void) {
+    init(vm: IslandViewModel, light: LightModel, onTap: @escaping () -> Void, onAnswer: @escaping (Bool) -> Void) {
         self.vm = vm
-        let view = IslandView(vm: vm, orb: orb, onTap: onTap, onAnswer: onAnswer) { [weak self] size in
+        let view = IslandView(vm: vm, light: light, onTap: onTap, onAnswer: onAnswer) { [weak self] size in
             MainActor.assumeIsolated { self?.islandSize = size }
         }
         let hosting = NSHostingView(rootView: view)
@@ -343,21 +315,23 @@ final class IslandController {
         layout()
     }
 
-    private func screen() -> NSScreen? {
-        NSScreen.screens.first { $0.safeAreaInsets.top > 0 } ?? NSScreen.main
+    /// The shape picked in the settings, or nil for the one that suits the screen.
+    var chosenShape: IslandShape? {
+        didSet { if chosenShape != oldValue { layout() } }
     }
 
     func layout() {
-        guard let screen = screen() else { return }
-        let notchH = screen.safeAreaInsets.top
-        var notchW: CGFloat = 0
-        if let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea { notchW = max(0, r.minX - l.maxX) }
-        if vm.notchHeight != notchH { vm.notchHeight = notchH }
-        if vm.notchWidth != notchW { vm.notchWidth = notchW }
-        Log.write("island: notch \(notchW)x\(notchH) on \(screen.frame.size)")
-        let top = notchH > 0 ? screen.frame.maxY : screen.visibleFrame.maxY
+        // The screen with a notch or an island, if there is one.
+        let screens = NSScreen.screens.map { ($0, $0.top) }
+        guard let (screen, top) = screens.first(where: { $0.1.cutout != .none }) ?? NSScreen.main.map({ ($0, $0.top) }) else { return }
+        let shape = top.shape(chosen: chosenShape)
+        if vm.top != top { vm.top = top }
+        if vm.shape != shape { vm.shape = shape }
+        Log.write("island: \(shape.rawValue) at \(top.cutout) on \(screen.frame.size)")
+        // Without a cutout to hide in, she stays below the menu bar.
+        let edge = top.cutout == .none ? screen.visibleFrame.maxY : screen.frame.maxY
         let size = IslandMetrics.panelSize
-        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: top - size.height, width: size.width, height: size.height)
+        let frame = NSRect(x: screen.frame.midX - size.width / 2, y: edge - size.height, width: size.width, height: size.height)
         if panel.frame != frame { panel.setFrame(frame, display: true) }
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
@@ -383,9 +357,10 @@ final class IslandController {
     private func trackPointer() {
         keepOnScreen()
         let frame = panel.frame
-        let island = NSRect(x: frame.midX - islandSize.width / 2, y: frame.maxY - islandSize.height,
+        let place = vm.placement, open = IslandViewModel.isOpen(vm.state)
+        let island = NSRect(x: frame.midX - islandSize.width / 2, y: frame.maxY - (open ? place.openTop : place.restTop) - islandSize.height,
                             width: islandSize.width, height: islandSize.height)
-        let inside = island.contains(NSEvent.mouseLocation)
+        let inside = (open || !place.fades) && island.contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
     }
 }

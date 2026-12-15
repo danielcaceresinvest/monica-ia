@@ -1,3 +1,5 @@
+import { spokenText } from '../core/spokenText';
+
 /**
  * The parts of sherpa-onnx's OfflineTts this file uses. Electron forbids the external buffers the
  * addon returns by default, so every request sets `enableExternalBuffer: false` and gets a copy.
@@ -10,13 +12,16 @@ export interface OfflineTtsLike {
     sid: number;
     speed: number;
     enableExternalBuffer: boolean;
+    generationConfig?: { sid: number; speed: number; numSteps: number; extra: { lang: string } };
   }): Promise<{ samples: Float32Array; sampleRate: number }>;
 }
 
 export interface VoiceSetup {
+  /** `monica` is her own voice, over Supertonic 3; the rest are Piper's. */
+  kind: 'monica' | 'piper';
   /** Model folder, e.g. …/vits-piper-es_ES-sharvard-medium */
   dir: string;
-  /** The .onnx file inside it. */
+  /** Piper's .onnx file inside it. */
   model: string;
   speaker: number;
   /** 1 is normal; higher is faster. */
@@ -54,6 +59,10 @@ export interface SpeechPCM {
   samples: Float32Array;
 }
 
+/** Supertonic's refinement steps: more sound better. A computer that cannot keep up gets fewer. */
+const STEPS = 8;
+const FEWER_STEPS = 5;
+
 /**
  * Turns sentences into audio one at a time, in order. `stop` drops everything queued and makes the
  * sentence being generated come out empty, so nothing from an interrupted turn is ever played.
@@ -62,19 +71,19 @@ export class SentenceSynthesizer {
   private queue: SpeakJob[] = [];
   private busy = false;
   private gen = 0;
+  private steps = STEPS;
+  private tts: OfflineTtsLike | null = null;
+  private voice: Pick<VoiceSetup, 'kind' | 'speaker' | 'speed'> = { kind: 'piper', speaker: 0, speed: 1 };
 
   constructor(
-    private tts: OfflineTtsLike | null,
-    private speaker: number,
-    private speed: number,
     private readonly emit: (pcm: SpeechPCM) => void,
     private readonly log: (message: string) => void,
   ) {}
 
-  setVoice(tts: OfflineTtsLike | null, speaker: number, speed: number): void {
+  setVoice(tts: OfflineTtsLike | null, voice: Pick<VoiceSetup, 'kind' | 'speaker' | 'speed'> = this.voice): void {
     this.tts = tts;
-    this.speaker = speaker;
-    this.speed = speed;
+    this.voice = voice;
+    this.steps = STEPS;
   }
 
   speak(job: SpeakJob): void {
@@ -98,10 +107,8 @@ export class SentenceSynthesizer {
     let sampleRate = this.tts?.sampleRate ?? 22_050;
     if (this.tts) {
       try {
-        const sid = Math.min(this.speaker, Math.max(0, this.tts.numSpeakers - 1));
-        const audio = await this.tts.generateAsync({ text: job.text, sid, speed: this.speed, enableExternalBuffer: false });
-        samples = audio.samples;
-        sampleRate = audio.sampleRate;
+        const audio = await this.generate(this.tts, job.text);
+        if (audio) ({ samples, sampleRate } = audio);
       } catch (error) {
         this.log(`tts failed for "${job.text}": ${String(error)}`);
       }
@@ -111,5 +118,27 @@ export class SentenceSynthesizer {
     this.emit({ id: job.id, gen: job.gen, sampleRate, samples });
     this.busy = false;
     void this.next();
+  }
+  private async generate(tts: OfflineTtsLike, text: string): Promise<{ samples: Float32Array; sampleRate: number } | null> {
+    const { kind, speed } = this.voice;
+    const sid = Math.min(this.voice.speaker, Math.max(0, tts.numSpeakers - 1));
+    if (kind === 'piper') return tts.generateAsync({ text, sid, speed, enableExternalBuffer: false });
+    // Piper spells out figures by itself; Supertonic mumbles them.
+    const spoken = spokenText(text);
+    if (!/[\p{L}\p{N}]/u.test(spoken)) return null;
+    const began = Date.now();
+    const audio = await tts.generateAsync({
+      text: spoken,
+      sid,
+      speed,
+      enableExternalBuffer: false,
+      generationConfig: { sid, speed, numSteps: this.steps, extra: { lang: 'es' } },
+    });
+    const seconds = audio.samples.length / audio.sampleRate;
+    if (this.steps === STEPS && seconds > 1 && seconds < (1.5 * (Date.now() - began)) / 1000) {
+      this.steps = FEWER_STEPS;
+      this.log(`slow computer: ${FEWER_STEPS} voice steps from now on`);
+    }
+    return audio;
   }
 }

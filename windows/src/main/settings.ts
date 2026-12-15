@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Shape } from '../shared/view';
 
 /** Everything in `config.json`. Unknown or mistyped fields fall back to these defaults. */
 export interface Settings {
+  /** Where she appears at the top of the screen. */
+  shape: Shape;
   wakeWords: string[];
   sessionKey: string;
   followUpSeconds: number;
@@ -42,6 +45,7 @@ export interface Settings {
 
 export function defaultSettings(): Settings {
   return {
+    shape: 'island',
     wakeWords: ['oye monica', 'monica'],
     sessionKey: 'agent:main:voz',
     followUpSeconds: 8,
@@ -60,7 +64,7 @@ export function defaultSettings(): Settings {
     briefingMinute: 0,
     briefingPrompt: 'Dame el resumen de la mañana: mi agenda de hoy, los correos importantes sin leer y el tiempo. Breve.',
     urlKey: '',
-    voice: 'sharvard-f',
+    voice: 'monica',
     voiceSpeed: 1,
     recognizer: 'kroko-es',
     openclawCommand: [],
@@ -85,6 +89,9 @@ export function mergeSettings(raw: unknown): Settings {
       target[key] = value;
     }
   }
+  if (settings.shape !== 'notch') settings.shape = 'island';
+  // Files from before she had her own voice carry the old default, which nobody chose.
+  if (!('shape' in input) && settings.voice === 'sharvard-f') settings.voice = 'monica';
   return settings;
 }
 

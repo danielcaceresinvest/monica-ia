@@ -167,7 +167,7 @@ export class ConversationController {
     }
   }
 
-  /** Menu, hotkey or a click on the orb: listen now, no wake word needed. */
+  /** Menu, hotkey or a click on the island: listen now, no wake word needed. */
   manualListen(t: number): void {
     this.now = t;
     if (this.state === 'offline') return;
@@ -184,7 +184,7 @@ export class ConversationController {
     else this.submit(command, t);
   }
 
-  /** Click on the orb while she works or talks, or the menu's stop item. */
+  /** Click on the island while she works or talks, or the menu's stop item. */
   manualStop(t: number): void {
     this.now = t;
     if (this.state === 'offline') return;

@@ -2,6 +2,7 @@
 // and synthesis never block the app. It talks to the main process only, with the messages in protocol.ts.
 import { createRequire } from 'node:module';
 import type { EngineCommand, EngineEvent } from './protocol';
+import { supertonicConfig, writeVoice } from './monicaVoice';
 import { type OnlineRecognizerLike, StreamingTranscriber, recognizerConfig } from './recognizer';
 import { type OfflineTtsLike, SentenceSynthesizer, piperConfig } from './synthesizer';
 
@@ -18,13 +19,7 @@ const log = (message: string) => send({ type: 'log', message });
 
 let sherpa: any = null;
 let transcriber: StreamingTranscriber | null = null;
-const synthesizer = new SentenceSynthesizer(
-  null,
-  0,
-  1,
-  (pcm) => send({ type: 'pcm', ...pcm }),
-  log,
-);
+const synthesizer = new SentenceSynthesizer((pcm) => send({ type: 'pcm', ...pcm }), log);
 
 function loadSherpa(): boolean {
   if (sherpa) return true;
@@ -44,16 +39,17 @@ let voiceLoad = 0;
 async function setVoice(command: Extract<EngineCommand, { type: 'voice' }>): Promise<void> {
   if (!loadSherpa()) return;
   const load = ++voiceLoad;
+  const { voice } = command;
   try {
     const started = Date.now();
-    const tts: OfflineTtsLike = await sherpa.OfflineTts.createAsync(piperConfig(command.voice));
+    const tts: OfflineTtsLike = await sherpa.OfflineTts.createAsync(voice.kind === 'monica' ? supertonicConfig(voice.dir, writeVoice(voice.dir)) : piperConfig(voice));
     if (load !== voiceLoad) return;
-    synthesizer.setVoice(tts, command.voice.speaker, command.voice.speed);
-    log(`voice ready in ${Date.now() - started} ms: ${command.voice.model} speaker ${command.voice.speaker}/${tts.numSpeakers} at ${tts.sampleRate} Hz`);
+    synthesizer.setVoice(tts, voice);
+    log(`voice ready in ${Date.now() - started} ms: ${voice.model || voice.kind} speaker ${voice.speaker}/${tts.numSpeakers} at ${tts.sampleRate} Hz`);
     send({ type: 'ready', what: 'tts' });
   } catch (error) {
     if (load !== voiceLoad) return;
-    synthesizer.setVoice(null, 0, 1);
+    synthesizer.setVoice(null);
     send({ type: 'error', what: 'tts', message: String(error) });
   }
 }

@@ -1,18 +1,21 @@
 import AVFoundation
 import Foundation
+import VOLMVoiceCore
 
-/// Mónica's voice: sentences go to the `siri-speak` daemon, its PCM comes back and plays through
+/// Mónica's voice: sentences go to the `monica-voice` daemon, its PCM comes back and plays through
 /// the shared engine (so echo cancellation knows what she is saying). All methods run on main.
 final class SpeechOut {
     var onSentenceStarted: (() -> Void)?
     var onSentenceFinished: (() -> Void)?
+    /// How much of her voice has arrived, 0…1, and nil once it is there or will not come.
+    var onDownload: ((Double?) -> Void)?
 
     private let audio: AudioIO
     private var process: Process?
     private var stdin: FileHandle?
     private var pending = Data()
-    private var script: URL?
-    private var voiceId = ""
+    private var siriVoice = ""
+    private var ownVoice = true
 
     private var nextId = 1
     private var generation = 0
@@ -28,17 +31,27 @@ final class SpeechOut {
         self.audio = audio
     }
 
-    func start(script: URL, voiceId: String) {
-        self.script = script
-        self.voiceId = voiceId
+    func start(siriVoice: String, ownVoice: Bool) {
+        self.siriVoice = siriVoice
+        self.ownVoice = ownVoice
         launch()
     }
 
+    /// Changes the voice; the daemon starts again with it.
+    func use(ownVoice: Bool) {
+        guard ownVoice != self.ownVoice, let process else { return }
+        self.ownVoice = ownVoice
+        process.terminate()
+    }
+
+    private static let models = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/VOLM Voice/models", isDirectory: true)
+
     private func launch() {
-        guard let script else { return }
+        guard let resources = Bundle.main.resourceURL else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
-        p.arguments = [script.path, voiceId]
+        p.arguments = ["-I", resources.appendingPathComponent("sherpa").path, resources.appendingPathComponent("monica-voice.swift").path, Self.models.path, siriVoice]
+            + (ownVoice ? [] : ["--siri"])
         let inPipe = Pipe()
         let outPipe = Pipe()
         let errPipe = Pipe()
@@ -51,12 +64,13 @@ final class SpeechOut {
         }
         errPipe.fileHandleForReading.readabilityHandler = { h in
             let data = h.availableData
-            if !data.isEmpty, let s = String(data: data, encoding: .utf8) { Log.write("siri-speak stderr: \(s.trimmingCharacters(in: .whitespacesAndNewlines))") }
+            if !data.isEmpty, let s = String(data: data, encoding: .utf8) { Log.write("monica-voice stderr: \(s.trimmingCharacters(in: .whitespacesAndNewlines))") }
         }
         p.terminationHandler = { [weak self] proc in
             DispatchQueue.main.async {
-                Log.write("siri-speak exited (\(proc.terminationStatus)), restarting")
+                Log.write("monica-voice exited (\(proc.terminationStatus)), restarting")
                 self?.stdin = nil
+                self?.onDownload?(nil)
                 self?.resetQueue(notify: true)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.launch() }
             }
@@ -65,9 +79,9 @@ final class SpeechOut {
             try p.run()
             process = p
             stdin = inPipe.fileHandleForWriting
-            Log.write("siri-speak launched")
+            Log.write("monica-voice launched")
         } catch {
-            Log.write("siri-speak failed to launch: \(error)")
+            Log.write("monica-voice failed to launch: \(error)")
         }
     }
 
@@ -76,7 +90,7 @@ final class SpeechOut {
         nextId += 1
         idGeneration[id] = generation
         outstanding[id] = 0
-        send(["cmd": "speak", "id": id, "text": text])
+        send(["cmd": "speak", "id": id, "text": text, "spoken": SpokenText.of(text)])
     }
 
     func stop() {
@@ -114,8 +128,9 @@ final class SpeechOut {
             pending.removeSubrange(pending.startIndex...newline)
             guard let msg = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], let ev = msg["ev"] as? String else { continue }
             switch ev {
-            case "ready": Log.write("siri-speak ready: \(msg["voice"] ?? "")")
-            case "warn": Log.write("siri-speak: \(msg["msg"] ?? "")")
+            case "ready": Log.write("monica-voice ready: \(msg["voice"] ?? "")")
+            case "warn": Log.write("monica-voice: \(msg["msg"] ?? "")")
+            case "progress": onDownload?((msg["value"] as? Double).flatMap { $0 < 1 ? $0 : nil })
             case "pcm": handlePCM(msg)
             case "end": handleEnd(msg)
             default: break

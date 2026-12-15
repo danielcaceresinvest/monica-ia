@@ -30,14 +30,14 @@
 - **Hace cosas por ti.** El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): según las herramientas que tenga, lee tu correo, mira tu agenda, busca en la web o usa el ordenador. Antes de algo delicado, como enviar un correo, te pregunta «¿Lo hago?».
 - **Gratis y sin pegar claves.** Entras con una cuenta gratuita de OpenRouter en el navegador y Mónica usa sus modelos gratis, con un límite de 50 peticiones al día.
 - **Tu voz se queda en tu ordenador.** El reconocimiento de voz y la síntesis se hacen en local. Solo sale lo que le pides, hacia el modelo que hayas elegido.
-- **Modo clase.** Una ventana grande con la gota y los subtítulos, para proyectar en clase o en una reunión.
+- **Modo clase.** Una ventana grande que se ilumina con la voz, con los subtítulos en grande, para proyectar en clase o en una reunión.
 - **Resumen de la mañana.** A la hora que elijas te cuenta tu agenda, el correo importante y el tiempo.
 - **Se actualiza sola.** Avisa cuando hay una versión nueva en GitHub, la descarga, comprueba que no se ha alterado y la instala.
 
 <table>
   <tr>
     <td width="50%" valign="top"><img src="windows/docs/cerebro.png" alt="Ventana Cerebro de Mónica con el botón Entrar con OpenRouter"></td>
-    <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la gota grande y la respuesta de Mónica en subtítulos"></td>
+    <td width="50%" valign="top"><img src="windows/docs/modo-clase.png" alt="Modo clase: la ventana iluminada desde abajo y la respuesta de Mónica en subtítulos"></td>
   </tr>
   <tr>
     <td align="center"><b>Cerebro de Mónica</b>: inicia sesión y listo.</td>
@@ -71,7 +71,8 @@ Qué cambia en cada versión: [CHANGELOG.md](CHANGELOG.md).
 | --- | --- | --- |
 | App | Nativa, en Swift (esta carpeta) | Electron + TypeScript ([`windows/`](windows/README.md)) |
 | Reconocimiento de voz | El de macOS | Kroko (sherpa-onnx), sin conexión |
-| Voz | Siri | Piper (sherpa-onnx), sin conexión |
+| Voz | La de Mónica (Supertonic 3), sin conexión, o la de Siri | La de Mónica (Supertonic 3), sin conexión, o Piper |
+| Forma | Notch o isla dinámica; en el MacBook Pro OLED, su Dynamic Island | Isla o notch dinámicos |
 | Hablar sin decir «Mónica» | Menú › Hablar con Mónica, o mantener ⌥ derecha | Bandeja › Hablar con Mónica; en Windows, también manteniendo Ctrl derecha |
 
 El resto de este documento es para el Mac. Windows y Linux tienen su propia guía en [`windows/README.md`](windows/README.md).
@@ -82,8 +83,9 @@ El resto de este documento es para el Mac. Windows y Linux tienen su propia guí
 
 - **macOS 26** o posterior, en Apple Silicon o Intel.
 - **OpenClaw**. Si no lo tienes, Mónica lo instala en `~/.openclaw` desde la ventana Cerebro de Mónica, que se abre sola si no lo encuentra. Si ya lo tienes, lo busca en `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` y `~/.openclaw/bin`.
-- Una **voz de Siri en español** descargada: Ajustes del Sistema › Accesibilidad › Contenido leído › Voz del sistema › Gestionar voces. Por defecto se usa `com.apple.siri.natural.Luisa`.
-- Para compilar: **Xcode** o las Command Line Tools con Swift 6 (`xcode-select --install`).
+- Las **Command Line Tools** con Swift 6 (`xcode-select --install`), o Xcode. La voz de Mónica funciona con ellas.
+- Unos 350 MB libres para la voz de Mónica. Se descarga en el primer arranque en `~/Library/Application Support/VOLM Voice/models`.
+- Opcional: una **voz de Siri en español**, que habla mientras se descarga la de Mónica, o siempre si la eliges en Ajustes › Voz. Está en Ajustes del Sistema › Accesibilidad › Contenido leído › Voz del sistema › Gestionar voces. Por defecto se usa `com.apple.siri.natural.Luisa`.
 
 ### Instalación desde el código
 
@@ -132,7 +134,9 @@ Se desactiva en Ajustes › Actualizaciones. Para probarlo sin publicar nada: `V
 | Campo | Para qué |
 | --- | --- |
 | `wakeWords` | Palabras de activación, sin tildes (`["oye monica", "monica"]`). Cámbialas para que tu asistente se llame de otra forma. |
-| `voiceId` | Identificador de la voz del sistema. |
+| `ownVoice` | `true`, la voz de Mónica; `false`, la de Siri. |
+| `voiceId` | Identificador de la voz de Siri. |
+| `shape` | `island` o `notch`. Si no está, la que le va a la pantalla. En el MacBook Pro OLED no se usa. |
 | `locale` | Idioma del reconocimiento (`es_ES`). |
 | `sessionKey` | Sesión de OpenClaw a la que habla (`agent:main:voz`). |
 | `followUpSeconds` | Segundos para seguir hablando tras una respuesta. |
@@ -158,7 +162,7 @@ swift build
 swift test
 ```
 
-`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y orbe.
+`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y luz.
 
 Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 
@@ -174,4 +178,4 @@ El proyecto es de la comunidad. Lee [CONTRIBUTING.md](CONTRIBUTING.md) y abre un
 
 [GPL-3.0](LICENSE). Puedes usar, estudiar, modificar y compartir el código. Si distribuyes una versión modificada, debe publicarse también bajo GPL-3.0, con su código fuente.
 
-Los modelos de voz de Windows y Linux se descargan en el primer arranque y tienen su propia licencia: están en [`windows/README.md`](windows/README.md#modelos-y-licencias).
+Los modelos de voz se descargan en el primer arranque y tienen su propia licencia: están en [`windows/README.md`](windows/README.md#modelos-y-licencias).

@@ -1,0 +1,3 @@
+module SherpaTTS {
+  header "sherpa-tts.h"
+}

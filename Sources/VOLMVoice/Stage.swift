@@ -5,72 +5,47 @@ import VOLMVoiceCore
 /// "Modo clase": the conversation in a big window for a projector, so a room can read along.
 struct StageView: View {
     @ObservedObject var vm: IslandViewModel
-    let orb: OrbModel
+    let light: LightModel
     let onTap: () -> Void
     let onAnswer: (Bool) -> Void
-
-    private let paper = Color(nsColor: Palette.paper)
-    private let accent = Color(nsColor: Palette.accent)
-
-    private func mono(_ size: CGFloat) -> Font {
-        Fonts.mono.map { Font.custom($0, size: size) } ?? .system(size: size, design: .monospaced)
-    }
-
-    private func grotesk(_ size: CGFloat) -> Font {
-        Fonts.grotesk.map { Font.custom($0, size: size) } ?? .system(size: size, weight: .medium)
-    }
 
     var body: some View {
         GeometryReader { geo in
             let unit = min(geo.size.width / 16, geo.size.height / 9)
             let column = min(geo.size.width * 0.84, unit * 13)
-            VStack(spacing: unit * 0.32) {
-                Spacer(minLength: 0)
-                OrbView(model: orb)
-                    .frame(width: unit * 3.2, height: unit * 3.2)
-                    .contentShape(Circle())
-                    .onTapGesture(perform: onTap)
-                if !vm.subtitles.you.isEmpty {
-                    Text(vm.subtitles.you)
-                        .font(mono(unit * 0.26))
-                        .foregroundStyle(paper.opacity(0.62))
-                        .lineLimit(2)
-                        .truncationMode(.head)
-                        .frame(width: column)
-                }
-                if !vm.subtitles.her.isEmpty {
-                    Text(vm.subtitles.her)
-                        .font(grotesk(unit * 0.46))
-                        .foregroundStyle(paper)
-                        .lineLimit(5)
-                        .truncationMode(.head)
-                        .lineSpacing(unit * 0.08)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: column)
-                }
-                if let card = vm.subtitles.card {
-                    CardView(card: card, width: min(column, unit * 8), scale: max(1, unit / 42), onAnswer: onAnswer)
-                }
-                HStack(spacing: unit * 0.14) {
-                    if let flavor = vm.subtitles.flavor, vm.state == .thinking {
-                        Image(systemName: flavor.symbol)
-                            .font(.system(size: unit * 0.2, weight: .semibold))
-                            .foregroundStyle(paper)
-                    } else {
-                        Circle().fill(vm.state == .offline ? paper.opacity(0.3) : accent).frame(width: unit * 0.12, height: unit * 0.12)
+            // Nothing said yet: the invitation to talk is all there is, so it takes the room.
+            let alone = vm.subtitles.you.isEmpty && vm.subtitles.her.isEmpty && vm.subtitles.card == nil
+            ZStack(alignment: .bottom) {
+                // The whole lower part of the window lights up; a click on it talks.
+                LightView(model: light)
+                    .allowsHitTesting(false)
+                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: onTap) }
+                    .frame(height: geo.size.height * 0.58)
+                VStack(spacing: unit * 0.32) {
+                    if !vm.subtitles.you.isEmpty {
+                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: unit * 0.32)
+                            .frame(width: column)
+                            .transition(.split)
                     }
-                    Text(vm.subtitles.status.uppercased())
-                        .font(mono(unit * 0.2))
-                        .kerning(unit * 0.03)
-                        .foregroundStyle(paper.opacity(0.62))
-                        .lineLimit(1)
+                    if !vm.subtitles.her.isEmpty {
+                        HerWords(words: vm.herWords.words, size: unit * 0.52, weight: .medium, lines: 5)
+                            .frame(width: column)
+                            .transition(.split)
+                    }
+                    if let card = vm.subtitles.card {
+                        CardView(card: card, width: min(column, unit * 8), scale: max(1, unit / 42), onAnswer: onAnswer)
+                            .transition(.focus)
+                    }
+                    StatusLine(subtitles: vm.subtitles, state: vm.state, size: unit * (alone ? 0.46 : 0.22))
                 }
-                Spacer(minLength: 0)
+                .multilineTextAlignment(.center)
+                // A little above the middle, clear of the light.
+                .padding(.bottom, unit * 1.5)
+                .frame(width: geo.size.width, height: geo.size.height)
+                .animation(IslandMetrics.settle, value: vm.subtitles.card)
+                .animation(IslandMetrics.settle, value: vm.subtitles.you.isEmpty)
+                .animation(IslandMetrics.settle, value: vm.subtitles.her.isEmpty)
             }
-            .multilineTextAlignment(.center)
-            .frame(width: geo.size.width, height: geo.size.height)
-            .animation(IslandMetrics.settle, value: vm.subtitles.card)
-            .animation(IslandMetrics.settle, value: vm.subtitles.her.isEmpty)
         }
         .background(Color(nsColor: Palette.ink))
     }
@@ -160,9 +135,33 @@ struct SettingsView: View {
             slider("Espera un «¿lo hago?»", $model.prefs.confirmSeconds, 8...40, step: 1, unit: " s")
 
             Divider()
-            Text("Esfera").font(.headline)
-            slider("Viscosidad", $model.prefs.viscosity, 0...1, step: 0.01, unit: "")
-            slider("Turbulencia", $model.prefs.turbulence, 0...1, step: 0.01, unit: "")
+            Text("Voz").font(.headline)
+            row("Voz de Mónica") {
+                Picker("", selection: $model.prefs.ownVoice) {
+                    Text("Mónica").tag(true)
+                    Text("Siri").tag(false)
+                }
+                .labelsHidden()
+                .fixedSize()
+                if let progress = model.voiceDownload {
+                    Text("Descargando · \(Int(progress * 100)) %").foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+
+            Divider()
+            Text("Forma y luz").font(.headline)
+            // Around the Dynamic Island of a MacBook Pro there is nothing to choose.
+            if model.islandShapes.count > 1 {
+                row("Mónica aparece en") {
+                    Picker("", selection: Binding(get: { model.islandShape }, set: { model.prefs.shape = $0 })) {
+                        ForEach(model.islandShapes, id: \.self) { Text($0 == .island ? "Isla dinámica" : "Notch dinámico").tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            slider("Calma", $model.prefs.viscosity, 0...1, step: 0.01, unit: "")
+            slider("Oleaje", $model.prefs.turbulence, 0...1, step: 0.01, unit: "")
             slider("Reacción a la voz", $model.prefs.reaction, 0.3...2, step: 0.01, unit: "")
             row("Movimiento a cortes") { Toggle("", isOn: $model.prefs.cut).labelsHidden() }
 
