@@ -23,6 +23,7 @@ import { parseLink } from './links';
 import type { Log } from './log';
 import { ModelManager, extractInWorker, findRecognizer, findVoice, modelDir } from './models';
 import { OpenClawBridge } from './openclawBridge';
+import { agentOf } from './brains';
 import { Cerebro } from './cerebro';
 import { locateOpenClaw } from './openclawLocate';
 import { OpenClawCli } from './openclawCli';
@@ -140,7 +141,12 @@ export class AppModel implements ConversationEffects {
       },
     });
     this.updater.onChange = () => this.refreshTray();
-    this.cerebro = new Cerebro({ locate: () => this.locate(), log: logger.write, openUrl: (url) => shell.openExternal(url) });
+    this.cerebro = new Cerebro({
+      locate: () => this.locate(),
+      log: logger.write,
+      openUrl: (url) => shell.openExternal(url),
+      agent: () => agentOf(this.prefs.sessionKey),
+    });
     this.engine = new EngineHost(path.join(paths.out, 'engine.js'), logger.write);
     this.speech = new SpeechOut(
       this.engine,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BRAINS,
   accountProblem,
+  agentOf,
   brainForModel,
   findBrain,
   gatewayState,
@@ -50,6 +51,12 @@ describe('brain catalog', () => {
     expect(brainForModel('ollama/gemma4:e4b')?.id).toBe('ollama');
     expect(brainForModel('mistral/large')).toBeUndefined();
     expect(brainForModel(null)).toBeUndefined();
+  });
+
+  it('knows the agent of a session', () => {
+    expect(agentOf('agent:main:voz')).toBe('main');
+    expect(agentOf('agent:casa:voz')).toBe('casa');
+    expect(agentOf('voz')).toBe('main');
   });
 
   it('picks a suggested model, else the first one that fits', () => {

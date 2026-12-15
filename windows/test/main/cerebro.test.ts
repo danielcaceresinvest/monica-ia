@@ -242,6 +242,23 @@ describe('cerebro with a configured OpenClaw', () => {
     expect(state().calls.some((c: string) => c.startsWith('onboard'))).toBe(false);
   });
 
+  // Found on a real Mac: every brain chosen was ignored, because the agent had a model of its own.
+  it('sees the model set on the agent, and removes it when another brain is chosen', async () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: 'groq/openai/gpt-oss-20b', agentModel: 'anthropic/claude-sonnet-5', providers: ['openrouter', 'groq'], calls: [] }));
+    expect(await cerebro().status()).toMatchObject({ model: 'anthropic/claude-sonnet-5', brain: null, pinned: true });
+    const result = await signingIn().apply({ brain: 'openrouter-free' }, () => {});
+    expect(result.ok, result.message).toBe(true);
+    expect(result.status).toMatchObject({ model: BEST, brain: 'openrouter-free', pinned: false, ready: true });
+    expect(state().agentModel).toBeUndefined();
+  });
+
+  it('leaves the configuration alone when no model is set on the agent, or the agent is unknown', async () => {
+    const other = new Cerebro({ locate: async () => launch, log: () => {}, gatewayWaitMs: 0, agent: () => 'otro' });
+    expect(await other.status()).toMatchObject({ model: 'groq/openai/gpt-oss-20b', pinned: false, ready: true });
+    expect((await other.apply({ brain: 'gemini' }, () => {})).ok).toBe(true);
+    expect(state().calls.some((c: string) => c.startsWith('config '))).toBe(false);
+  });
+
   it('needs a key for a provider without one', async () => {
     fs.writeFileSync(stateFile, JSON.stringify({ configured: true, model: null, providers: [], calls: [] }));
     const result = await cerebro().apply({ brain: 'groq' }, () => {});

@@ -29,6 +29,12 @@ import Testing
         #expect(Brains.forModel(nil) == nil)
     }
 
+    @Test func agentOfASession() {
+        #expect(Brains.agent(of: "agent:main:voz") == "main")
+        #expect(Brains.agent(of: "agent:casa:voz") == "casa")
+        #expect(Brains.agent(of: "voz") == "main")
+    }
+
     @Test func picksSuggestedModelElseFirst() {
         let groq = Brains.find("groq")!
         #expect(Brains.pickModel(groq, offered: ["groq/a", "groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b"]) == "groq/openai/gpt-oss-120b")

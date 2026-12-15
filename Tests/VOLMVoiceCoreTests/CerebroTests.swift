@@ -199,6 +199,18 @@ struct CerebroTests {
         #expect(await s.models("groq").contains("groq/openai/gpt-oss-120b"))
     }
 
+    // Found on a real Mac: every brain chosen was ignored, because the agent had a model of its own.
+    @Test func removesTheModelSetOnTheAgentWhenAnotherBrainIsChosen() async throws {
+        let s = try service(state: ["configured": true, "model": "groq/openai/gpt-oss-20b", "agentModel": "anthropic/claude-sonnet-5",
+                                    "providers": ["openrouter", "groq"], "calls": []])
+        let before = await s.status()
+        #expect(before.model == "anthropic/claude-sonnet-5" && before.brain == nil && before.pinned)
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        #expect(result.ok, "\(result.message)")
+        #expect(result.status?.model == Self.best && result.status?.pinned == false)
+        #expect(try saved()["agentModel"] == nil)
+    }
+
     @Test func bringsBackAnArchivedConversation() async throws {
         let key = "agent:main:voz"
         _ = try service(state: ["configured": true, "archived": true, "providers": [], "calls": []])

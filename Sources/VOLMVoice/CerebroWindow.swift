@@ -23,7 +23,8 @@ final class CerebroViewModel: ObservableObject {
     @Published var advancedOpen = false
 
     let service = CerebroService(locate: { OpenClawBridge.cli() }, log: { Log.write($0) },
-                                 openURL: { url in DispatchQueue.main.async { _ = NSWorkspace.shared.open(url) } })
+                                 openURL: { url in DispatchQueue.main.async { _ = NSWorkspace.shared.open(url) } },
+                                 agent: Brains.agent(of: Settings.load().sessionKey))
     var onBrainChanged: () -> Void = {}
 
     var brain: Brain? { selected.flatMap(Brains.find) }
