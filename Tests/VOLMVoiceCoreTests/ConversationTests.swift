@@ -264,6 +264,22 @@ final class Harness {
         #expect(h.fx.lastSubtitles.card == nil)
     }
 
+    @Test func showsWhatTheGuardStoppedAndAsks() {
+        let h = Harness()
+        h.say("Mónica, borra a.txt")
+        h.silence(2)
+        h.controller.toolRefused("command not found: rmm")
+        #expect(h.fx.lastSubtitles.card == nil)
+        h.controller.toolRefused("[[tarjeta: confirmar | Mandar a la papelera | a.txt · en ~/Downloads]]\nTODAVÍA NO SE HA HECHO NADA: falta el permiso.")
+        #expect(h.fx.lastSubtitles.card == Card(kind: .confirm, title: "Mandar a la papelera", detail: "a.txt · en ~/Downloads"))
+        h.controller.agentFinished(stopReason: "end_turn", at: h.t)
+        #expect(h.fx.spoken == ["¿Lo hago?"])
+        h.playAll()
+        #expect(h.controller.state == .followUp)
+        h.controller.manualPrompt("Sí, hazlo.", at: h.t)
+        #expect(h.fx.prompts.last == "Sí, hazlo.")
+    }
+
     @Test func cardButtonSendsTheAnswer() {
         let h = Harness()
         h.say("Mónica, borra el borrador")

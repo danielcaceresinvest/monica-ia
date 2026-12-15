@@ -29,6 +29,7 @@
 
 - **Escucha su nombre.** «Mónica, ¿qué tiempo hace en Sevilla?»: el nombre y la pregunta pueden ir juntos. Tras la respuesta tienes unos segundos para seguir hablando sin repetirlo.
 - **Hace cosas por ti.** El cerebro es un agente de [OpenClaw](https://github.com/openclaw/openclaw): según las herramientas que tenga, lee tu correo, mira tu agenda, busca en la web o usa el ordenador. Antes de algo delicado, como enviar un correo, te pregunta «¿Lo hago?».
+- **No borra nada sin preguntarte.** Te enseña qué se perdería y espera tu «sí». Lo que apruebas va a la papelera, y las carpetas esenciales no las toca ni con permiso. [Cómo funciona](#no-borra-nada-sin-preguntarte).
 - **Tiene voz propia.** Natural, creada para ella y la misma en Mac, Windows y Linux. Lee bien las horas, las fechas, los euros y los teléfonos, y cada palabra aparece en pantalla cuando la dice.
 - **Gratis y sin pegar claves.** Entras con una cuenta gratuita de OpenRouter en el navegador y Mónica usa sus modelos gratis, con un límite de 50 peticiones al día.
 - **Tu voz se queda en tu ordenador.** Mónica te entiende y te habla sin conexión. Solo sale lo que le pides, hacia el modelo que hayas elegido.
@@ -77,6 +78,21 @@ Todo esto se cambia desde su menú, sin tocar archivos:
 </table>
 
 En el MacBook Pro con pantalla OLED, Mónica sale siempre de su Dynamic Island, así que no hay forma que elegir.
+
+## No borra nada sin preguntarte
+
+La norma no depende de que el modelo se porte bien. Es un complemento de OpenClaw, **Protección de Mónica**, que mira cada orden antes de que se ejecute:
+
+1. Si la orden elimina algo, la frena y Mónica te enseña una tarjeta con lo que se perdería.
+2. Solo cuenta tu respuesta, por voz o con el botón. Un «sí, pero…» no es un sí, y el modelo no puede contestar por ti.
+3. Con tu «sí», los archivos van a la papelera. El permiso vale para esos archivos, una vez.
+
+- **También pregunta** antes de sobrescribir un archivo, perder cambios de Git, desinstalar un programa, programar una tarea que borre, o eliminar correos, eventos y recordatorios. Eso no pasa por la papelera, y la tarjeta lo avisa.
+- **Nunca borra**, aunque digas que sí: tu carpeta personal, Documentos, Escritorio, Descargas y similares enteras, el sistema, los discos, las copias de seguridad, tus claves (`.ssh`…) ni la propia protección.
+- **Dónde actúa:** en la conversación de Mónica y en las tareas que ella encarga a otras. Tus otros chats de OpenClaw siguen como estaban.
+- **Se instala sola** la primera vez y reinicia el Gateway de OpenClaw. Si la desactivas con `openclaw plugins disable monica-guard`, Mónica lo respeta y lo avisa en su menú. Con un OpenClaw en otro equipo, instálala allí: `openclaw plugins install <carpeta guard de este repositorio> --force --accept-capabilities`.
+
+Protege de errores y de malos consejos. No es una jaula contra un programa hecho a propósito para esquivarla, así que conserva tus copias de seguridad.
 
 ## Descargas
 
@@ -134,7 +150,7 @@ La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz.
 - «Mónica, ¿qué tiempo hace en Sevilla?» — la palabra de activación y la pregunta pueden ir juntas.
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
-- Si pide confirmación («¿Lo envío?»), aparece una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
+- Si va a eliminar algo o pide confirmación («¿Lo envío?»), aparece una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para. La luz es plateada cuando hablas tú y azul cuando habla ella.
 - Desde el menú: hablar ahora, pausar la escucha, elegir el modelo gratis con el que piensa (menú › Modelo), reconectar con OpenClaw, abrir Cerebro de Mónica, modo clase (ventana grande para proyector) y buscar actualizaciones.
 
@@ -191,7 +207,7 @@ swift build
 swift test
 ```
 
-`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases, lectura de cifras, personalidad y forma según la pantalla) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y luz. `Resources/monica-voice.swift` es un proceso aparte que descarga la voz de Mónica y la genera con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
+`VOLMVoiceCore` contiene la lógica sin dependencias de interfaz (conversación, palabra de activación, protocolo ACP, troceo en frases, lectura de cifras, personalidad y forma según la pantalla) y está cubierta por tests. `VOLMVoice` es la app: audio, reconocimiento, voz, isla y luz. `Resources/monica-voice.swift` es un proceso aparte que descarga la voz de Mónica y la genera con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). `guard` es el complemento de OpenClaw que pide permiso antes de eliminar, el mismo para los tres sistemas; sus tests están en `windows/test/main/guard.test.ts`.
 
 Logs en `~/Library/Logs/VOLM Voice/volm-voice.log`. El log no guarda lo que se dice cerca del micrófono mientras Mónica espera su nombre: solo lo que le pides. Para depurar el reconocimiento de voz, arranca la app con `VOLM_LOG_TRANSCRIPTS=1` y el log guardará todo lo que transcribe.
 

@@ -18,6 +18,9 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     @Published private(set) var stageOpen = false
     /// A newer version waiting to be installed, for the menu.
     @Published private(set) var updateAvailable: String?
+    /// Why nothing stops a deletion, when that is so.
+    @Published private(set) var guardWarning: String?
+    private var protecting = false
     /// How much of her voice has been downloaded, 0…1, while it is.
     @Published private(set) var voiceDownload: Double?
     /// The «Modelo» menu.
@@ -107,6 +110,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         cerebroWindow.vm.onBrainChanged = { [weak self] in
             self?.reconnect()
             self?.refreshModels()
+            self?.protect()
         }
         // Free models come and go: look again a few times a day.
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.refreshModels() }
@@ -138,6 +142,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
                 if !self.bridge.isUp, !status.found || !status.configured || status.model == nil { self.openCerebro() }
             }
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in self?.protect() }
         ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { guard let self else { return }; self.controller.tick(at: self.now) }
         }
@@ -288,7 +293,24 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         case .toolCall(_, let kind, let title):
             Log.write("tool: \(kind ?? "-") \(title ?? "")")
             controller.agentTool(kind: kind, title: title)
+        case .toolUpdate(_, _, let text?): controller.toolRefused(text)
         default: break
+        }
+    }
+
+    /// Makes sure OpenClaw has the guard that asks before deleting anything.
+    private func protect() {
+        guard !protecting, let cli = OpenClawBridge.cli(), let source = Bundle.main.resourceURL?.appendingPathComponent("guard") else { return }
+        protecting = true
+        let session = settings.sessionKey
+        Task { @MainActor in
+            let state = await Guard.ensure(cli, source: source, session: session, log: { Log.write($0) })
+            self.protecting = false
+            switch state {
+            case .failed: self.guardWarning = "La protección contra borrados no está activa; mira el registro"
+            case .off: self.guardWarning = "Protección contra borrados desactivada en OpenClaw"
+            case .on, .noOpenClaw: self.guardWarning = nil
+            }
         }
     }
 

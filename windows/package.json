@@ -49,6 +49,10 @@
     ],
     "extraResources": [
       {
+        "from": "../guard",
+        "to": "guard"
+      },
+      {
         "from": "resources",
         "to": "resources",
         "filter": [

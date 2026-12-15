@@ -181,6 +181,23 @@ describe('conversation', () => {
     expect(h.fx.lastSubtitles.card).toBeNull();
   });
 
+  it('shows what the guard stopped, asks even if the model says nothing, and waits', () => {
+    const refusal = '[[tarjeta: confirmar | Mandar a la papelera | a.txt · en ~/Downloads]]\nTODAVÍA NO SE HA HECHO NADA: falta el permiso del usuario.';
+    const h = new Harness();
+    h.say('Mónica, borra a.txt');
+    h.silence(2);
+    h.controller.toolRefused('command not found: rmm');
+    expect(h.fx.lastSubtitles.card).toBeNull();
+    h.controller.toolRefused(refusal);
+    expect(h.fx.lastSubtitles.card).toEqual({ kind: 'confirm', title: 'Mandar a la papelera', detail: 'a.txt · en ~/Downloads' });
+    h.controller.agentFinished('end_turn', h.t);
+    expect(h.fx.spoken).toEqual(['¿Lo hago?']);
+    h.playAll();
+    expect(h.controller.state).toBe('followUp');
+    h.controller.manualPrompt('Sí, hazlo.', h.t);
+    expect(h.fx.prompts[h.fx.prompts.length - 1]).toBe('Sí, hazlo.');
+  });
+
   it('sends the answer from the card button', () => {
     const h = new Harness();
     h.say('Mónica, borra el borrador');

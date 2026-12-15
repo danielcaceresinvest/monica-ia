@@ -1,0 +1,8 @@
+{
+  "name": "monica-guard",
+  "version": "1.0.0",
+  "description": "Nothing is deleted in a conversation with Mónica until the person says yes",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "openclaw": { "extensions": ["./index.js"] }
+}

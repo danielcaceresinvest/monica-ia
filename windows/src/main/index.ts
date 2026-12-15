@@ -46,6 +46,7 @@ function paths(): AppPaths {
     // Models are big: the local (not roaming) profile on Windows, ~/.local/share on Linux.
     models: process.env.VOLM_MODELS_DIR ?? asciiModelsDir(path.join(local, 'models')),
     resources: app.isPackaged ? path.join(process.resourcesPath, 'resources') : path.join(__dirname, '..', 'resources'),
+    guard: app.isPackaged ? path.join(process.resourcesPath, 'guard') : path.join(__dirname, '..', '..', 'guard'),
     out: __dirname,
   };
 }

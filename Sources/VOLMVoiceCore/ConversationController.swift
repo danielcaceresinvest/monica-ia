@@ -191,6 +191,15 @@ public final class ConversationController {
         publish()
     }
 
+    /// A tool did not run. When it is the guard asking for permission, its card goes on screen as it
+    /// came, so the person sees what would be deleted even if the model does not say it well.
+    public func toolRefused(_ text: String) {
+        guard state == .thinking || state == .speaking, !agentDone else { return }
+        var filter = DirectiveFilter()
+        let cards = filter.feed(text).cards + filter.flush().cards
+        show(cards.filter(\.needsAnswer))
+    }
+
     /// A request that did not come from the mic: a card button, the Siri shortcut, the daily briefing.
     public func manualPrompt(_ text: String, at t: Double) {
         now = t
@@ -222,6 +231,8 @@ public final class ConversationController {
         for sentence in splitter.feed(parsed.text) { queue(sentence) }
         agentDone = true
         for sentence in splitter.flush() { queue(sentence) }
+        // A question on screen and not a word: she has to ask it, and then wait for the answer.
+        if sentences.isEmpty, stopReason != "cancelled", subtitles.card?.needsAnswer == true { queue("¿Lo hago?") }
         effects?.log("agent finished: \(stopReason), \(sentences.count) sentences")
         if sentences.isEmpty, stopReason != "cancelled", subtitles.card == nil {
             // OpenClaw ends the turn like this, with nothing to say, when the model fails: out of free

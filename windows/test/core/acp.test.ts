@@ -27,6 +27,19 @@ describe('ACP codec', () => {
     expect(perm?.type === 'request' && perm.method).toBe('session/request_permission');
   });
 
+  it('keeps what a tool said only when it did not run', () => {
+    const update = (status: string) =>
+      ACPCodec.decode(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: { sessionId: 'a', update: { sessionUpdate: 'tool_call_update', toolCallId: 'c1', status, content: [{ type: 'content', content: { type: 'text', text: 'falta el permiso' } }] } },
+        }),
+      );
+    expect(update('failed')).toMatchObject({ update: { type: 'toolUpdate', id: 'c1', status: 'failed', text: 'falta el permiso' } });
+    expect(update('completed')).toMatchObject({ update: { type: 'toolUpdate', text: null } });
+  });
+
   it('ignores garbage', () => {
     expect(ACPCodec.decode('not json')).toBeNull();
     expect(ACPCodec.decode('[1,2]')).toBeNull();

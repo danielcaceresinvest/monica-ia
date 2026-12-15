@@ -13,6 +13,7 @@ struct VOLMVoiceApp: App {
             if let version = model.updateAvailable {
                 Button("Instalar Mónica \(version)…") { model.openUpdate(check: false) }
             }
+            if let warning = model.guardWarning { Text(warning) }
             Divider()
             Button("Hablar con Mónica") { model.talkNow() }
             Button("Parar") { model.stopNow() }

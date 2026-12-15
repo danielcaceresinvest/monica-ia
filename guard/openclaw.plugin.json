@@ -1,0 +1,17 @@
+{
+  "id": "monica-guard",
+  "name": "Protección de Mónica",
+  "description": "Antes de eliminar algo, Mónica pregunta. Lo que se aprueba va a la papelera.",
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "sessions": {
+        "type": "array",
+        "items": { "type": "string" },
+        "description": "Conversations to protect. Empty protects all of them."
+      }
+    }
+  }
+}
