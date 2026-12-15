@@ -85,7 +85,7 @@ $NOTES
 | Linux x64 (Ubuntu, Debian…) | \`VOLM-Voice-$VERSION-amd64.deb\` |
 | Linux ARM64 | \`VOLM-Voice-$VERSION-arm64.deb\` |
 
-Mónica piensa con [OpenClaw](https://github.com/openclaw/openclaw): si no lo tienes, lo instala ella. Su cerebro se elige en la ventana Cerebro de Mónica, iniciando sesión con OpenRouter (gratis), ChatGPT o Claude, sin pegar claves. Los instaladores no están firmados: la primera vez, Windows SmartScreen avisa («Más información» › «Ejecutar de todas formas») y macOS bloquea la app (Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente»). En Linux: \`sudo apt install ./VOLM-Voice-$VERSION-amd64.deb\`.
+Mónica piensa con [OpenClaw](https://github.com/openclaw/openclaw): si no lo tienes, lo instala ella. Su cerebro se elige en la ventana Cerebro de Mónica, entrando con una cuenta gratuita de OpenRouter, sin pegar claves. Al arrancar instala en OpenClaw su protección contra borrados y reinicia el Gateway una vez. Los instaladores no están firmados: la primera vez, Windows SmartScreen avisa («Más información» › «Ejecutar de todas formas») y macOS bloquea la app (Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente»). En Linux: \`sudo apt install ./VOLM-Voice-$VERSION-amd64.deb\`.
 
 Cómo instalar y configurar: [README](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/README.md) y [Windows y Linux](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/windows/README.md). \`SHA256SUMS.txt\` tiene las sumas de comprobación.
 NOTES

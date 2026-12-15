@@ -4,6 +4,10 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-15
+
+Mónica estrena voz, isla y logo, piensa solo con modelos gratis y no borra nada sin preguntarte. Si tienes la 0.2.0, se actualiza sola.
+
 ### Añadido
 
 - **Nada se elimina sin tu permiso.** Antes de borrar un archivo, un correo, un evento o cualquier otra cosa, Mónica se para, te enseña qué se perdería y espera tu respuesta. Si dices que sí, los archivos van a la papelera, no se borran del todo. Antes esto era solo una instrucción para el modelo, que podía saltársela; ahora lo impone un complemento de OpenClaw, «Protección de Mónica», que frena la orden antes de que se ejecute. Las carpetas esenciales (tu carpeta personal, Documentos, el sistema, tus claves…) no las borra ni con permiso. Mónica lo instala sola y reinicia el Gateway de OpenClaw una vez.
@@ -78,6 +82,7 @@ Primera versión con instaladores.
 
 - La CI de GitHub. Las comprobaciones se hacen en local antes de cada pull request.
 
-[Sin publicar]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.2.0...HEAD
+[Sin publicar]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/danielcaceresinvest/monica-ia/releases/tag/v0.1.0
