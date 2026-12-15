@@ -3,10 +3,10 @@
 //
 // State lives in the JSON file named by FAKE_OPENCLAW_STATE (a fresh, unconfigured OpenClaw when the
 // file does not exist yet). Without that variable it acts as a configured OpenClaw on a fake model.
-// FAKE_OLLAMA=1 pretends a local Ollama server with one model is running. FAKE_LOGIN=hang makes
-// `models auth login` wait for a browser that never answers. FAKE_DAEMON=unsafe makes installing
-// the Gateway service fail like systemd does with a folder others can write to (issue #21). The
-// Claude Code login is the `claudeLoggedIn` field, which fake-claude.mjs sets.
+// FAKE_OLLAMA=1 pretends a local Ollama server with one model is running. FAKE_DAEMON=unsafe makes
+// installing the Gateway service fail like systemd does with a folder others can write to (issue #21).
+// In the state, `down` lists models that do not answer, `limited` means the account has no free
+// requests left, and `staleKey` is a saved key OpenRouter no longer accepts.
 import fs from 'node:fs';
 
 const file = process.env.FAKE_OPENCLAW_STATE;
@@ -19,8 +19,6 @@ const state = file
 const CATALOG = {
   groq: ['groq/openai/gpt-oss-120b', 'groq/openai/gpt-oss-20b', 'groq/qwen/qwen3.6-27b'],
   google: ['google/gemini-4-argon', 'google/gemini-3.8-flash'],
-  anthropic: ['anthropic/claude-opus-5-5', 'anthropic/claude-sonnet-5-5'],
-  openai: ['openai/gpt-6-astra', 'openai/gpt-5.6-luna'],
   openrouter: ['openrouter/auto', 'openrouter/z-ai/glm-5.3:free', 'openrouter/google/gemma-4-31b-it:free'],
   ollama: ['ollama/gemma4:e4b'],
 };
@@ -102,24 +100,13 @@ if (first === '--version') {
       state.providers = [...new Set([...state.providers, 'ollama'])];
       out({ ok: true, authChoice: 'ollama' });
     }
-  } else if (value('--auth-choice') === 'anthropic-cli') {
-    if (!state.claudeLoggedIn) {
-      process.stderr.write('[openclaw] Reason: Auth choice "anthropic-cli" requires a signed-in Claude CLI.\n');
-      code = 1;
-    } else if (!daemonFails()) {
-      state.configured = true;
-      state.model = 'anthropic/claude-opus-5-5';
-      state.providers = [...new Set([...state.providers, 'claude-cli'])];
-      out({ ok: true, authChoice: 'anthropic-cli', installDaemon: has('--install-daemon') });
-    }
   } else if (!daemonFails()) {
     state.configured = true;
     out({ ok: true, mode: 'local', authChoice: value('--auth-choice'), installDaemon: has('--install-daemon') });
   }
 } else if (first === 'models' && second === 'status') {
   const provider = state.model?.split('/')[0];
-  const usable =
-    state.model && (state.providers.includes(provider) || state.model.startsWith('fake/') || (provider === 'anthropic' && state.providers.includes('claude-cli')));
+  const usable = state.model && (state.providers.includes(provider) || state.model.startsWith('fake/'));
   if (has('--check')) code = usable ? 0 : 1;
   else out({ configPath: '/fake/openclaw.json', resolvedDefault: state.model, auth: { providers: state.providers.map((provider) => ({ provider })) } });
 } else if (first === 'models' && second === 'list') {
@@ -129,18 +116,6 @@ if (first === '--version') {
 } else if (first === 'models' && second === 'set') {
   state.model = third;
   process.stdout.write(`Default model: ${third}\n`);
-} else if (first === 'models' && second === 'auth' && third === 'login') {
-  if (!process.stdin.isTTY) {
-    process.stderr.write('models auth login requires an interactive TTY.\n');
-    code = 1;
-  } else {
-    process.stdout.write('\x1b[2m│\x1b[0m\n\x1b[32m◇\x1b[0m  Browser will open for OpenAI authentication.\r\n');
-    process.stdout.write('Open: https://auth.openai.com/oauth/authorize?client=fake\r\n');
-    if (process.env.FAKE_LOGIN === 'hang') await new Promise(() => setInterval(() => {}, 1000));
-    state.providers = [...new Set([...state.providers, value('--provider')])];
-    if (has('--set-default')) state.model = 'openai/gpt-6-astra';
-    process.stdout.write('\x1b[32m◆\x1b[0m  OpenAI sign-in complete\r\n');
-  }
 } else if (first === 'models' && second === 'auth' && third === 'paste-api-key') {
   const key = await readStdin();
   if (!key) {
@@ -150,13 +125,24 @@ if (first === '--version') {
     state.providers = [...new Set([...state.providers, value('--provider')])];
     state.lastKey = key;
   }
-} else if (first === 'models' && second === 'scan') {
-  if (!state.providers.includes('openrouter')) {
-    process.stderr.write('OpenRouter API key required for probes\n');
+} else if (first === 'models' && second === 'fallbacks') {
+  state.fallbacks = third === 'clear' ? [] : [...(state.fallbacks ?? []), args[3]];
+} else if (first === 'infer' && second === 'model' && third === 'run') {
+  const model = value('--model');
+  const problem = !state.providers.includes('openrouter')
+    ? 'No API key found for provider "openrouter".'
+    : state.staleKey && state.lastKey === state.staleKey
+      ? '401 User not found.'
+      : state.limited
+        ? '429 Rate limit exceeded'
+        : (state.down ?? []).includes(model)
+          ? '503 Provider returned error'
+          : null;
+  if (problem) {
+    process.stderr.write(`[openclaw] Reason: No text output returned for model "${model}": ${problem}\n`);
     code = 1;
   } else {
-    if (has('--set-default')) state.model = 'openrouter/z-ai/glm-5.3:free';
-    out([{ id: 'z-ai/glm-5.3:free', tools: true }]);
+    out({ ok: true, outputs: [{ text: 'hola' }] });
   }
 } else {
   process.stderr.write(`fake openclaw: unknown command ${args.join(' ')}\n`);

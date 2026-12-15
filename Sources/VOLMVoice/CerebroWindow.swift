@@ -3,8 +3,8 @@ import SwiftUI
 import VOLMVoiceCore
 
 /// The "Cerebro de Mónica" window: installs OpenClaw when it is missing and picks the model Mónica
-/// thinks with. The main screen only has sign-in buttons; keys, Ollama and other providers wait under
-/// «Avanzado». The work is CerebroService's; this is its face.
+/// thinks with. The main screen only has the sign-in button; Ollama and the free keys wait under
+/// «Avanzado». Every choice is free. The work is CerebroService's; this is its face.
 @MainActor
 final class CerebroViewModel: ObservableObject {
     @Published var status: CerebroStatus?
@@ -51,7 +51,7 @@ final class CerebroViewModel: ObservableObject {
 
     func refreshModels() async {
         models = []
-        guard let brain, brain.id != "other", brain.access == .local || status?.providers.contains(brain.credentialName) == true else { return }
+        guard let brain, brain.access == .local || status?.providers.contains(brain.provider) == true else { return }
         let id = brain.id
         let list = await service.models(id)
         if selected == id { models = list }
@@ -90,8 +90,9 @@ final class CerebroViewModel: ObservableObject {
 
     func cancel() { service.cancel() }
 
-    func openTerminal(wizard: Bool) {
-        guard let line = service.terminalLine(brain: selected, wizard: wizard) else {
+    /// OpenClaw's own setup assistant.
+    func openTerminal() {
+        guard let line = service.terminalLine() else {
             say("Primero hay que instalar OpenClaw.", error: true)
             return
         }
@@ -102,7 +103,7 @@ final class CerebroViewModel: ObservableObject {
         p.arguments = ["-e", script]
         do {
             try p.run()
-            say(wizard ? "Sigue el asistente en la terminal." : "Inicia sesión en la terminal y vuelve aquí.", error: false)
+            say("Sigue el asistente en la terminal.", error: false)
         } catch {
             say("No se pudo abrir Terminal. Ejecuta tú: \(line)", error: true)
         }
@@ -154,7 +155,7 @@ struct CerebroView: View {
                         installBox.disabled(vm.working)
                     } else {
                         signInBox(status)
-                        DisclosureGroup("Avanzado: claves API, Ollama y otros proveedores", isExpanded: $vm.advancedOpen) {
+                        DisclosureGroup("Avanzado: Ollama, Groq y Gemini, también gratis", isExpanded: $vm.advancedOpen) {
                             VStack(alignment: .leading, spacing: 10) { brainList; detail }.padding(.top, 4)
                         }
                         .disabled(vm.working)
@@ -174,7 +175,7 @@ struct CerebroView: View {
                 }
                 Divider()
                 HStack(spacing: 16) {
-                    if vm.status?.found == true { Button("Abrir el asistente completo de OpenClaw") { vm.openTerminal(wizard: true) }.buttonStyle(.link) }
+                    if vm.status?.found == true { Button("Abrir el asistente completo de OpenClaw") { vm.openTerminal() }.buttonStyle(.link) }
                     Button("Comprobar de nuevo") { vm.load() }.buttonStyle(.link)
                 }
                 .disabled(vm.working)
@@ -187,7 +188,7 @@ struct CerebroView: View {
 
     private func signInBox(_ status: CerebroStatus) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("INICIA SESIÓN Y LISTO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("GRATIS: INICIA SESIÓN Y LISTO").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text("Entras con tu cuenta en el navegador, como en cualquier web. No hay que copiar ni pegar claves.")
                 .foregroundStyle(.secondary)
             if !status.configured { riskToggle.disabled(vm.working) }
@@ -286,25 +287,22 @@ struct CerebroView: View {
 
     private var brainList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach([Brain.Group.free, .paid], id: \.self) { group in
-                Text(group == .free ? "GRATIS" : "DE PAGO").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
-                ForEach(Brains.all.filter { $0.group == group && !$0.featured }) { brain in
-                    Button { vm.select(brain.id) } label: {
-                        HStack {
-                            Image(systemName: vm.selected == brain.id ? "largecircle.fill.circle" : "circle")
-                                .foregroundStyle(vm.selected == brain.id ? Color.accentColor : Color.secondary)
-                            Text(brain.label)
-                            if vm.status?.brain == brain.id { Text("en uso").font(.caption).foregroundStyle(.green) }
-                            Spacer()
-                            Text(brain.cost).foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.vertical, 7)
-                        .padding(.horizontal, 10)
-                        .background(RoundedRectangle(cornerRadius: 8).stroke(vm.selected == brain.id ? Color.accentColor : Color.secondary.opacity(0.25)))
+            ForEach(Brains.all.filter { !$0.featured }) { brain in
+                Button { vm.select(brain.id) } label: {
+                    HStack {
+                        Image(systemName: vm.selected == brain.id ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(vm.selected == brain.id ? Color.accentColor : Color.secondary)
+                        Text(brain.label)
+                        if vm.status?.brain == brain.id { Text("en uso").font(.caption).foregroundStyle(.green) }
+                        Spacer()
+                        Text(brain.cost).foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, 7)
+                    .padding(.horizontal, 10)
+                    .background(RoundedRectangle(cornerRadius: 8).stroke(vm.selected == brain.id ? Color.accentColor : Color.secondary.opacity(0.25)))
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -333,13 +331,11 @@ struct CerebroView: View {
                         Button("descargar Ollama") { vm.open(brain.downloadURL) }.buttonStyle(.link)
                     }
                 case .login:
-                    Text("Se abre Terminal con el inicio de sesión de OpenClaw. Cuando termines, vuelve aquí y pulsa «Usar este cerebro».")
-                        .foregroundStyle(.secondary)
-                    Button("Iniciar sesión en Terminal") { vm.openTerminal(wizard: false) }
+                    EmptyView()
                 }
                 if !vm.models.isEmpty {
                     Picker("Modelo", selection: $vm.model) {
-                        Text(brain.freeOnly ? "El mejor gratis (se prueban)" : "El recomendado").tag("")
+                        Text("El recomendado").tag("")
                         ForEach(vm.models, id: \.self) { Text($0).tag($0) }
                     }
                 }

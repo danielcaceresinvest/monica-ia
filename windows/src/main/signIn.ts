@@ -1,16 +1,9 @@
-// Signing in to a brain in the browser, so the user never sees or pastes a key.
-//
-// - OpenRouter: Mónica runs OpenRouter's PKCE sign-in itself. The browser comes back to a one-off
-//   server on this computer with a code, which OpenRouter swaps for a key that goes straight to
-//   OpenClaw. It needs no terminal on any system.
-// - ChatGPT and Claude: their sign-in belongs to OpenClaw and Claude Code, which insist on a terminal.
-//   On macOS and Linux they get a hidden one (`script`), so the user only sees the browser; on Windows
-//   they open in a console window that closes by itself when done.
+// Signing in to OpenRouter in the browser, so the user never sees or pastes a key. Mónica runs
+// OpenRouter's PKCE sign-in itself: the browser comes back to a one-off server on this computer with a
+// code, which OpenRouter swaps for a key that goes straight to OpenClaw.
 import { createHash, randomBytes } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { cmdQuote } from './openclawLocate';
-import { shellLine } from './shell';
 
 const OPENROUTER_AUTHORIZE = 'https://openrouter.ai/auth';
 const OPENROUTER_KEYS = 'https://openrouter.ai/api/v1/auth/keys';
@@ -119,54 +112,4 @@ export async function openRouterSignIn(options: OpenRouterSignInOptions): Promis
     throw new SignInError('failed', `OpenRouter no ha dado la clave (${response.status}${reason ? `: ${reason}` : ''}).`);
   }
   return body.key;
-}
-
-/**
- * How to run a sign-in command that insists on a terminal. macOS and Linux give it a hidden one with
- * `script`; Windows opens a console window, which closes by itself when the command ends.
- */
-export function terminalRun(
-  platform: NodeJS.Platform,
-  parts: string[],
-  comspec = process.env.ComSpec ?? 'cmd.exe',
-): { command: string; args: string[]; verbatim: boolean; visible: boolean } {
-  if (platform === 'darwin') {
-    // macOS `script` rejects Node's pipes (sockets, like its named pipes), and at the end of /dev/null
-    // it sends the command a Ctrl-D. bash gives it a real pipe instead, fed by a `cat` of our stdin.
-    return {
-      command: '/bin/bash',
-      args: ['-c', 'exec /usr/bin/script -q /dev/null "$@" < <(exec cat)', 'bash', ...parts],
-      verbatim: false,
-      visible: false,
-    };
-  }
-  if (platform === 'win32') {
-    // `start /wait` opens the console and waits for it; the inner cmd.exe runs .cmd shims and .exe alike.
-    const inner = parts.map(cmdQuote).join(' ');
-    const line = `start "Mónica: iniciar sesión" /wait ${cmdQuote(comspec)} /d /s /c "${inner}"`;
-    return { command: comspec, args: ['/d', '/s', '/c', `"${line}"`], verbatim: true, visible: true };
-  }
-  // util-linux `script`: -e passes the command's exit code on.
-  return { command: 'script', args: ['-q', '-e', '-c', shellLine(parts), '/dev/null'], verbatim: false, visible: false };
-}
-
-/** Readable lines from terminal output: no colours, cursor moves, spinners or box drawing. */
-export function terminalLines(text: string): string[] {
-  return text
-    .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
-    .replace(/\x1b[@-_]/g, '')
-    .split(/\r\n|\r|\n/)
-    .map((l) =>
-      l
-        .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '')
-        .replace(/^[\s│┃|◇◆●○■□▪┌└├─╭╰◒◐◓◑⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]+/u, '')
-        .trim(),
-    )
-    .filter((l) => l.length > 0 && l !== '^D');
-}
-
-/** The first web address in a line, for a «open it again» link when the browser did not open. */
-export function urlIn(line: string): string | null {
-  return line.match(/https:\/\/[^\s"'<>]+/)?.[0] ?? null;
 }

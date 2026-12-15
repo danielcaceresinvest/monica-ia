@@ -3,13 +3,11 @@ import Foundation
 /// The "brain" behind Mónica: which model OpenClaw uses, and how to set it up. The same catalog as
 /// `windows/src/main/brains.ts`; change both together.
 public struct Brain: Identifiable, Equatable, Sendable {
-    /// How the user connects a brain: with an API key, with a program on this Mac, or by signing in.
+    /// How the user connects a brain: with a free API key, with a program on this Mac, or by signing in.
     public enum Access: String, Sendable { case key, local, login }
-    public enum Group: String, Sendable { case free, paid }
 
     public let id: String
     public let label: String
-    public let group: Group
     /// OpenClaw's provider id.
     public let provider: String
     public let access: Access
@@ -23,93 +21,53 @@ public struct Brain: Identifiable, Equatable, Sendable {
     public var downloadURL: URL? = nil
     /// Preferred models, best first; the first one the provider offers is picked.
     public var suggested: [String] = []
-    /// Only free models of the provider (OpenRouter's `:free` ones).
-    public var freeOnly = false
-    /// For `login` brains: the OpenClaw command, run in Terminal, that signs in.
-    public var login: [String] = []
     /// On the main screen, with a sign-in button; the rest are under «Avanzado».
     public var featured = false
     /// The sign-in button's text, for featured brains.
     public var button: String? = nil
-    /// The provider name `openclaw models status` lists once signed in, when it is not `provider`.
-    public var credential: String? = nil
-
-    /// The name OpenClaw lists this brain's credentials under once it is connected.
-    public var credentialName: String { credential ?? provider }
 }
 
 public enum Brains {
+    /// OpenRouter's router of free models: always there, whichever models come and go.
+    public static let openRouterFree = "openrouter/free"
+
+    /// Every brain here is free: Mónica does not offer paid plans or paid keys.
     public static let all: [Brain] = [
-        Brain(id: "ollama", label: "En tu ordenador (Ollama)", group: .free, provider: "ollama", access: .local,
+        Brain(id: "ollama", label: "En tu ordenador (Ollama)", provider: "ollama", access: .local,
               summary: "Un modelo que funciona en tu propio ordenador, sin internet. Necesita Ollama y un equipo con bastante memoria.",
               cost: "Gratis", privacy: "Nada sale de tu ordenador", speed: "Depende de tu equipo", tools: "Regular con modelos pequeños",
               downloadURL: URL(string: "https://ollama.com/download")),
-        Brain(id: "openrouter-free", label: "OpenRouter, modelos gratis", group: .free, provider: "openrouter", access: .login,
-              summary: "Te creas una cuenta gratis en OpenRouter (con Google, GitHub o tu correo) y Mónica usa sus modelos gratuitos. OpenClaw prueba cuáles saben usar herramientas y se queda con el mejor.",
-              cost: "Gratis, con límite diario", privacy: "Los proveedores gratuitos pueden guardar lo que preguntas", speed: "Variable",
-              tools: "Según el modelo; se prueban antes", freeOnly: true, featured: true, button: "Entrar con OpenRouter"),
-        Brain(id: "groq", label: "Groq", group: .free, provider: "groq", access: .key,
+        Brain(id: "openrouter-free", label: "OpenRouter, modelos gratis", provider: "openrouter", access: .login,
+              summary: "Te creas una cuenta gratis en OpenRouter (con Google, GitHub o tu correo) y Mónica usa sus modelos gratuitos. Cada pregunta gasta una petición, o varias si tiene que buscar algo o usar otras herramientas.",
+              cost: "Gratis, 50 peticiones al día", privacy: "Los proveedores gratuitos pueden guardar lo que preguntas", speed: "Variable",
+              tools: "Según el modelo",
+              // All of them can use tools. Best first, weighing how often each one is up.
+              suggested: ["openrouter/nvidia/nemotron-3.5-super-vl:free", "openrouter/meta/muse-ember-1.1:free",
+                          "openrouter/google/gemma-4-31b-it:free", "openrouter/z-ai/glm-5.3:free", openRouterFree],
+              featured: true, button: "Entrar con OpenRouter"),
+        Brain(id: "groq", label: "Groq", provider: "groq", access: .key,
               summary: "Modelos abiertos en servidores muy rápidos, ideal para hablar. La cuota gratuita basta para el uso diario.",
               cost: "Cuota gratis con límites", privacy: "En la nube de Groq", speed: "Muy rápido", tools: "Buenas",
               keyURL: URL(string: "https://console.groq.com/keys"), suggested: ["groq/openai/gpt-oss-120b", "groq/openai/gpt-oss-20b"]),
-        Brain(id: "gemini", label: "Google Gemini", group: .free, provider: "google", access: .key,
+        Brain(id: "gemini", label: "Google Gemini", provider: "google", access: .key,
               summary: "Los modelos de Google. La clave de Google AI Studio tiene una cuota gratuita.",
               cost: "Cuota gratis con límites", privacy: "En el plan gratis, Google puede usar lo que preguntas para mejorar sus productos",
               speed: "Rápido", tools: "Buenas", keyURL: URL(string: "https://aistudio.google.com/apikey"),
               suggested: ["google/gemini-3.8-flash", "google/gemini-4-argon"]),
-        Brain(id: "claude-plan", label: "Claude, con tu suscripción", group: .paid, provider: "anthropic", access: .login,
-              summary: "Usa tu plan Pro o Max de Claude a través de Claude Code, el programa oficial de Anthropic. Si no lo tienes, Mónica lo instala; después inicias sesión en el navegador.",
-              cost: "Incluido en tu plan de Claude", privacy: "En la nube de Anthropic", speed: "Rápido", tools: "Excelentes",
-              suggested: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-opus-5"],
-              featured: true, button: "Entrar con Claude", credential: "claude-cli"),
-        Brain(id: "claude-key", label: "Claude, con clave API", group: .paid, provider: "anthropic", access: .key,
-              summary: "Claude de Anthropic, pagando por uso con una clave de la consola de Anthropic.",
-              cost: "Pago por uso", privacy: "En la nube de Anthropic", speed: "Rápido", tools: "Excelentes",
-              keyURL: URL(string: "https://console.anthropic.com/settings/keys"),
-              suggested: ["anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5", "anthropic/claude-opus-5"]),
-        Brain(id: "chatgpt-plan", label: "ChatGPT, con tu suscripción", group: .paid, provider: "openai", access: .login,
-              summary: "Usa tu plan de ChatGPT (Plus, Pro, Business…). Inicias sesión una vez en el navegador.",
-              cost: "Incluido en tu plan de ChatGPT", privacy: "En la nube de OpenAI", speed: "Rápido", tools: "Excelentes",
-              suggested: ["openai/gpt-6-astra", "openai/gpt-5.5"], login: ["models", "auth", "login", "--provider", "openai", "--set-default"],
-              featured: true, button: "Entrar con ChatGPT"),
-        Brain(id: "openai-key", label: "OpenAI, con clave API", group: .paid, provider: "openai", access: .key,
-              summary: "Los modelos de OpenAI, pagando por uso con una clave de su plataforma.",
-              cost: "Pago por uso", privacy: "En la nube de OpenAI", speed: "Rápido", tools: "Excelentes",
-              keyURL: URL(string: "https://platform.openai.com/api-keys"), suggested: ["openai/gpt-6-astra", "openai/gpt-5.6-luna"]),
-        Brain(id: "other", label: "Otro proveedor", group: .paid, provider: "", access: .login,
-              summary: "Cualquiera de los más de 80 proveedores de OpenClaw (Mistral, DeepSeek, xAI…), con su asistente de configuración.",
-              cost: "Según el proveedor", privacy: "Según el proveedor", speed: "Según el proveedor", tools: "Según el modelo",
-              login: ["models", "auth", "add"]),
     ]
 
     public static func find(_ id: String) -> Brain? { all.first { $0.id == id } }
 
-    /// The brains on the main screen: the user signs in in the browser and pastes nothing.
-    public static let signIn = ["openrouter-free", "chatgpt-plan", "claude-plan"]
-
-    /// The brain a model belongs to, from its provider and the credentials OpenClaw has. A Claude model
-    /// runs on the Claude plan when OpenClaw has a Claude Code login; OpenAI keys and ChatGPT sign-ins
-    /// look the same, so an OpenAI model counts as the ChatGPT plan, the usual way in.
-    public static func forModel(_ model: String?, providers: [String] = []) -> Brain? {
+    /// The brain a model belongs to; nil for one set up outside Mónica, such as a paid model.
+    public static func forModel(_ model: String?) -> Brain? {
         guard let model, let provider = model.split(separator: "/").first.map(String.init) else { return nil }
-        if provider == "openrouter" { return find(model.hasSuffix(":free") ? "openrouter-free" : "other") }
-        if provider == "anthropic" { return find(providers.contains("claude-cli") ? "claude-plan" : "claude-key") }
-        if provider == "openai" { return find("chatgpt-plan") }
-        return all.first { $0.provider == provider && !$0.featured } ?? all.first { $0.provider == provider }
-    }
-
-    /// Connects a Claude plan: OpenClaw checks that Claude Code is signed in and runs Claude models
-    /// through it. The first time it also does OpenClaw's own first setup.
-    public static func claudeArgs(firstTime: Bool) -> [String] {
-        ["onboard", "--non-interactive", "--accept-risk", "--auth-choice", "anthropic-cli"]
-            + (firstTime ? ["--flow", "quickstart", "--mode", "local", "--install-daemon"] : ["--skip-daemon"])
-            + ["--skip-channels", "--json"]
+        if provider == "openrouter" { return model == openRouterFree || model.hasSuffix(":free") ? find("openrouter-free") : nil }
+        return all.first { $0.provider == provider }
     }
 
     /// The model to use from what the provider offers: a suggested one, else the first that fits.
     public static func pickModel(_ brain: Brain, offered: [String]) -> String? {
-        let usable = brain.freeOnly ? offered.filter { $0.hasSuffix(":free") } : offered
-        return brain.suggested.first { usable.contains($0) } ?? usable.first
+        brain.suggested.first { offered.contains($0) } ?? offered.first
     }
 
     /// OpenClaw's first setup: a local Gateway as a service, no provider yet. Keys go in afterwards
@@ -138,7 +96,25 @@ public enum Brains {
         return nil
     }
 
-    /// Model ids from `openclaw models list --json` or `openclaw models scan --json`.
+    /// Asks one model one short question, without the Gateway, to see that it answers. This replaces
+    /// `openclaw models scan`, which tries every free model: more than a dozen of the 50 requests a day
+    /// that OpenRouter gives for free, gone before the first question.
+    public static func tryModelArgs(_ model: String) -> [String] {
+        ["infer", "model", "run", "--local", "--model", model, "--prompt", "Responde solo: hola", "--json"]
+    }
+
+    public enum AccountProblem: Sendable { case unauthorized, limit }
+
+    /// What a failed try says about the account, when it is not just that model.
+    public static func accountProblem(stdout: String, stderr: String) -> AccountProblem? {
+        let text = stdout + "\n" + stderr
+        func has(_ pattern: String) -> Bool { text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+        if has(#"\b401\b|No API key found"#) { return .unauthorized }
+        if has(#"\b429\b|rate.?limit"#) { return .limit }
+        return nil
+    }
+
+    /// Model ids from `openclaw models list --json`.
     public static func modelIds(_ json: Any?, provider: String? = nil) -> [String] {
         let list: [Any]
         if let array = json as? [Any] { list = array }

@@ -127,6 +127,18 @@ final class Harness {
         #expect(h.fx.prompts == ["dime la hora"])
     }
 
+    @Test func aTurnThatEndsWithNothingToSayIsNotSilence() {
+        for (chunk, reason, spoken) in [("", "end_turn", 1), ("", "cancelled", 0), ("[[tarjeta: nota | Lista de la compra | Pan y leche]]", "end_turn", 0)] {
+            let h = Harness()
+            h.say("Mónica, ¿qué hay en mi agenda?")
+            h.silence(2)
+            if !chunk.isEmpty { h.controller.agentChunk(chunk) }
+            h.controller.agentFinished(stopReason: reason, at: h.t)
+            #expect(h.fx.spoken.count == spoken, "\(reason)")
+            if spoken > 0 { #expect(h.fx.spoken[0].hasPrefix("No me ha llegado respuesta")) } else { #expect(h.controller.state == .idle) }
+        }
+    }
+
     @Test func nameAloneTimesOut() {
         let h = Harness()
         h.say("Mónica", 0.5)

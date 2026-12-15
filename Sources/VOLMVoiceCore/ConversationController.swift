@@ -223,7 +223,11 @@ public final class ConversationController {
         agentDone = true
         for sentence in splitter.flush() { queue(sentence) }
         effects?.log("agent finished: \(stopReason), \(sentences.count) sentences")
-        if sentences.isEmpty {
+        if sentences.isEmpty, stopReason != "cancelled", subtitles.card == nil {
+            // OpenClaw ends the turn like this, with nothing to say, when the model fails: out of free
+            // quota, an account that no longer works… Silence would look as if Mónica had not heard.
+            queue("No me ha llegado respuesta. Si usas un modelo gratis, puede que se haya acabado el cupo de hoy.")
+        } else if sentences.isEmpty {
             enter(.idle, at: t)
         } else if sentencesFinished >= sentences.count {
             finishTurn(at: t)

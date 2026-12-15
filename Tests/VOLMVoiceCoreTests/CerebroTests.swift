@@ -7,7 +7,6 @@ import Testing
 /// which needs Node.js; the suite is skipped without it.
 private let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 private let fake = repo.appendingPathComponent("windows/scripts/fake-openclaw.mjs")
-private let fakeClaude = repo.appendingPathComponent("windows/scripts/fake-claude.mjs")
 private let node: URL? = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]
     .first { FileManager.default.isExecutableFile(atPath: $0) }.map(URL.init(fileURLWithPath:))
 
@@ -22,30 +21,35 @@ private final class Lines: @unchecked Sendable {
 struct CerebroTests {
     let stateFile = FileManager.default.temporaryDirectory.appendingPathComponent("volm-cerebro-\(UUID().uuidString).json")
 
-    func environment(ollama: Bool = false, login: String? = nil, daemon: String? = nil) -> [String: String] {
+    static let best = "openrouter/nvidia/nemotron-3.5-super-vl:free"
+    static let second = "openrouter/meta/muse-ember-1.1:free"
+
+    func environment(ollama: Bool = false, daemon: String? = nil) -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         env["FAKE_OPENCLAW_STATE"] = stateFile.path
         env["FAKE_OLLAMA"] = ollama ? "1" : "0"
-        env["FAKE_LOGIN"] = login
         env["FAKE_DAEMON"] = daemon
         return env
     }
 
-    func service(state: [String: Any]? = nil, ollama: Bool = false, login: String? = nil, daemon: String? = nil,
-                 openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil,
-                 claude: (@Sendable () -> OpenClawCLI?)? = nil, claudeInstaller: (URL, [String])? = nil) throws -> CerebroService {
+    func service(state: [String: Any]? = nil, ollama: Bool = false, daemon: String? = nil,
+                 openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil) throws -> CerebroService {
         if let state {
             try JSONSerialization.data(withJSONObject: state).write(to: stateFile)
         }
-        let env = environment(ollama: ollama, login: login, daemon: daemon)
+        let env = environment(ollama: ollama, daemon: daemon)
         let cli = OpenClawCLI(executable: node!, prefix: [fake.path], environment: env)
-        let fakeClaudeCLI = OpenClawCLI(executable: node!, prefix: [fakeClaude.path], environment: env)
-        return CerebroService(locate: { cli }, openURL: openURL, exchange: exchange,
-                              locateClaude: claude ?? { fakeClaudeCLI }, claudeInstaller: claudeInstaller, gatewayWait: .zero)
+        return CerebroService(locate: { cli }, openURL: openURL, exchange: exchange, gatewayWait: .zero)
     }
 
     func saved() throws -> [String: Any] {
         try JSONSerialization.jsonObject(with: Data(contentsOf: stateFile)) as! [String: Any]
+    }
+
+    /// The models Mónica asked a question to, in order.
+    func asked() throws -> [String] {
+        ((try saved()["calls"] as? [String]) ?? []).filter { $0.hasPrefix("infer ") }
+            .compactMap { $0.components(separatedBy: "--model ").last?.components(separatedBy: " ").first }
     }
 
     @Test func missingOpenClaw() async {
@@ -83,12 +87,43 @@ struct CerebroTests {
         let result = try await service(openURL: router.open, exchange: router.exchange)
             .apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: true, onURL: { urls.add($0.absoluteString) }, onLine: { _ in })
         #expect(result.ok, "\(result.message)")
-        #expect(result.status?.model == "openrouter/z-ai/glm-5.3:free")
+        #expect(result.status?.model == Self.best)
         #expect(result.status?.brain == "openrouter-free")
         #expect(urls.all.first?.hasPrefix("https://openrouter.ai/auth?callback_url=http%3A%2F%2F127.0.0.1%3A") == true)
         let state = try saved()
         #expect(state["lastKey"] as? String == "sk-or-v1-fake")
         #expect(!((state["calls"] as? [String]) ?? []).joined(separator: "\n").contains("sk-or-v1-fake"))
+        // One question is enough: the free plan has 50 requests a day, and a scan would spend a good part.
+        #expect(try asked() == [Self.best])
+        #expect(state["fallbacks"] as? [String] == [Self.second, "openrouter/free"])
+    }
+
+    @Test func movesOnToTheNextFreeModelWhenOneIsDown() async throws {
+        let s = try service(state: ["configured": true, "providers": ["openrouter"], "calls": [], "down": [Self.best], "fallbacks": ["anthropic/claude-opus-5"]])
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        #expect(result.ok, "\(result.message)")
+        #expect(result.status?.model == Self.second)
+        #expect(try asked() == [Self.best, Self.second])
+        // The paid model that was there as a fallback is gone.
+        #expect(try saved()["fallbacks"] as? [String] == [Self.best, "openrouter/free"])
+    }
+
+    @Test func saysWhenTheFreeRequestsOfTheDayAreUsedUp() async throws {
+        let s = try service(state: ["configured": true, "model": "groq/openai/gpt-oss-20b", "providers": ["openrouter", "groq"], "calls": [], "limited": true])
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        #expect(!result.ok && result.message.contains("50 peticiones al día"), "\(result.message)")
+        // The brain that worked stays.
+        #expect(try saved()["model"] as? String == "groq/openai/gpt-oss-20b")
+    }
+
+    @Test func signsInAgainWhenTheSavedAccessNoLongerWorks() async throws {
+        let router = FakeOpenRouter()
+        let s = try service(state: ["configured": true, "providers": ["openrouter"], "calls": [], "lastKey": "old", "staleKey": "old"],
+                            openURL: router.open, exchange: router.exchange)
+        let result = await s.apply(brain: "openrouter-free", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        #expect(result.ok, "\(result.message)")
+        #expect(try saved()["lastKey"] as? String == "sk-or-v1-fake")
+        #expect(try asked() == [Self.best, Self.best])
     }
 
     // Issue #21: systemd refuses a unit folder others can write to.
@@ -143,78 +178,23 @@ struct CerebroTests {
         #expect(!r.ok && r.message == "Cancelado.")
     }
 
-    @Test func signsInToChatGPTInAHiddenTerminal() async throws {
-        let lines = Lines(), urls = Lines()
-        let result = try await service().apply(brain: "chatgpt-plan", key: nil, model: nil, acceptRisk: true,
-                                               onURL: { urls.add($0.absoluteString) }, onLine: { lines.add($0) })
-        #expect(result.ok, "\(result.message)")
-        #expect(result.status?.model == "openai/gpt-6-astra")
-        #expect(result.status?.brain == "chatgpt-plan")
-        #expect(((try saved()["calls"] as? [String]) ?? []).contains("models auth login --provider openai --set-default"))
-        #expect(lines.all.contains("Browser will open for OpenAI authentication."))
-        #expect(urls.all == ["https://auth.openai.com/oauth/authorize?client=fake"])
-    }
-
-    @Test func cancelsAChatGPTSignInThatNeverComesBack() async throws {
-        let s = try service(login: "hang")
-        let lines = Lines()
-        async let result = s.apply(brain: "chatgpt-plan", key: nil, model: nil, acceptRisk: true, onLine: { lines.add($0) })
-        for _ in 0..<300 where !lines.all.contains("Browser will open for OpenAI authentication.") { try await Task.sleep(for: .milliseconds(100)) }
-        s.cancel()
-        let r = await result
-        #expect(!r.ok && r.message == "Cancelado.")
-    }
-
-    @Test func signsInToClaudeCodeAndUsesTheClaudePlan() async throws {
-        let lines = Lines()
-        let result = try await service().apply(brain: "claude-plan", key: nil, model: nil, acceptRisk: true, onLine: { lines.add($0) })
-        #expect(result.ok, "\(result.message)")
-        #expect(result.status?.model == "anthropic/claude-opus-5-5")
-        #expect(result.status?.brain == "claude-plan")
-        #expect(result.status?.ready == true)
-        let state = try saved()
-        #expect((state["claudeCalls"] as? [String]) == ["auth status --json", "auth login --claudeai", "auth status --json"])
-        #expect(((state["calls"] as? [String]) ?? []).contains { $0.hasPrefix("onboard") && $0.contains("--auth-choice anthropic-cli") && $0.contains("--install-daemon") })
-        #expect(lines.all.contains("Sesión iniciada en Claude."))
-    }
-
-    @Test func installsClaudeCodeWhenMissing() async throws {
-        let marker = stateFile.deletingPathExtension().appendingPathExtension("claude")
-        let env = environment()
-        let fakeClaudeCLI = OpenClawCLI(executable: node!, prefix: [fakeClaude.path], environment: env)
-        let lines = Lines()
-        let s = try service(claude: { FileManager.default.fileExists(atPath: marker.path) ? fakeClaudeCLI : nil },
-                            claudeInstaller: (URL(fileURLWithPath: "/usr/bin/touch"), [marker.path]))
-        let result = await s.apply(brain: "claude-plan", key: nil, model: nil, acceptRisk: true, onLine: { lines.add($0) })
-        #expect(result.ok, "\(result.message)")
-        #expect(lines.all.contains("Instalando Claude Code, el programa oficial de Anthropic…"))
-        try? FileManager.default.removeItem(at: marker)
-    }
-
-    @Test func movesToTheClaudePlanKeepingTheGatewayService() async throws {
-        let s = try service(state: ["configured": true, "model": "groq/openai/gpt-oss-20b", "providers": ["groq"], "claudeLoggedIn": true, "calls": []])
-        let result = await s.apply(brain: "claude-plan", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
-        #expect(result.ok, "\(result.message)")
-        let state = try saved()
-        #expect((state["claudeCalls"] as? [String]) == ["auth status --json"])
-        #expect(((state["calls"] as? [String]) ?? []).contains { $0.contains("--auth-choice anthropic-cli") && $0.contains("--skip-daemon") })
-    }
-
     @Test func ollamaOffThenOn() async throws {
         let off = try await service().apply(brain: "ollama", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
         #expect(!off.ok && off.message.contains("Ollama"))
         let on = try await service(ollama: true).apply(brain: "ollama", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
         #expect(on.ok, "\(on.message)")
         #expect(on.status?.model == "ollama/gemma4:e4b")
+        // Nothing leaves the Mac: no online model is left to step in.
+        #expect(((try saved()["calls"] as? [String]) ?? []).contains("models fallbacks clear"))
     }
 
     @Test func switchingModelOnAConfiguredOpenClaw() async throws {
-        let s = try service(state: ["configured": true, "model": "groq/openai/gpt-oss-20b", "providers": ["groq", "anthropic"], "calls": []])
-        let result = await s.apply(brain: "claude-key", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        let s = try service(state: ["configured": true, "model": "groq/openai/gpt-oss-20b", "providers": ["groq"], "calls": []])
+        let result = await s.apply(brain: "groq", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
         #expect(result.ok, "\(result.message)")
-        #expect(result.status?.model == "anthropic/claude-sonnet-5-5")
+        #expect(result.status?.model == "groq/openai/gpt-oss-120b")
         #expect(((try saved()["calls"] as? [String]) ?? []).allSatisfy { !$0.hasPrefix("onboard") })
-        let noKey = await s.apply(brain: "openai-key", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
+        let noKey = await s.apply(brain: "gemini", key: nil, model: nil, acceptRisk: false, onLine: { _ in })
         #expect(!noKey.ok && noKey.message.contains("clave"))
         #expect(await s.models("groq").contains("groq/openai/gpt-oss-120b"))
     }
@@ -249,8 +229,8 @@ struct CerebroTests {
     }
 
     @Test func terminalLineIsQuoted() throws {
-        let line = try service().terminalLine(brain: "chatgpt-plan", wizard: false)
-        #expect(line?.hasSuffix("models auth login --provider openai --set-default") == true)
+        let line = try service().terminalLine()
+        #expect(line?.hasSuffix("fake-openclaw.mjs onboard") == true || line?.hasSuffix("fake-openclaw.mjs' onboard") == true)
         #expect(shellLine(["/Users/Ana María/bin/openclaw", "it's"]) == "'/Users/Ana María/bin/openclaw' 'it'\\''s'")
     }
 

@@ -4,8 +4,20 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Todos los cerebros son gratis.** La ventana Cerebro de Mónica tiene un solo botón principal, **Entrar con OpenRouter**. En «Avanzado» quedan Ollama, Groq y Gemini.
+- Al entrar con OpenRouter, Mónica hace una sola pregunta de prueba al modelo que prefiere y pasa al siguiente si no contesta. Antes probaba todos los modelos gratis, y eso gastaba una buena parte de las 50 peticiones gratis del día antes de la primera pregunta. También deja dos modelos gratis de reserva.
+- Con Ollama, Mónica quita los modelos de reserva de internet, para que nada salga de tu ordenador.
+
+### Quitado
+
+- **Entrar con ChatGPT** y **Entrar con Claude**, las claves API de pago y «Otro proveedor». Si ya usas uno de esos modelos, OpenClaw lo conserva y Mónica lo sigue usando hasta que elijas otro.
+
 ### Arreglado
 
+- Mónica ya no se queda callada cuando el modelo falla, por ejemplo porque se ha acabado el cupo gratis del día: te dice que no le ha llegado respuesta.
+- Si el acceso guardado de OpenRouter deja de valer, Mónica vuelve a abrir el inicio de sesión.
 - Mónica vuelve a contestar después de 30 días sin usarla. OpenClaw archiva las conversaciones que llevan ese tiempo paradas y rechaza todo lo que se les envía; Mónica decía «No he podido completarlo» a cada pregunta, con cualquier modelo. Ahora recupera la conversación, con su historial, y repite la pregunta sola.
 - El log dice por qué OpenClaw rechaza una pregunta. Antes solo ponía `Internal error`.
 - Cerebro de Mónica: si OpenClaw no puede instalar su servicio, el Gateway, Mónica explica por qué en lugar de mostrar las últimas líneas de OpenClaw. En Linux, cuando la carpeta `~/.config/systemd/user` admite escritura de otros usuarios, dice qué carpeta es y cómo quitarles el permiso ([#21](https://github.com/danielcaceresinvest/monica-ia/issues/21)).

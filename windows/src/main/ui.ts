@@ -356,9 +356,7 @@ export class Interface {
       if (result.ok) this.model.brainChanged();
       return result;
     });
-    ipcMain.handle(C.terminal, (_e, what: { brain?: string; wizard?: boolean }) =>
-      cerebro.openTerminal({ brain: typeof what?.brain === 'string' ? what.brain : undefined, wizard: what?.wizard === true }),
-    );
+    ipcMain.handle(C.terminal, () => cerebro.openTerminal());
     ipcMain.on(C.cancel, () => cerebro.cancel());
 
     const updater = this.model.updater;
@@ -375,8 +373,8 @@ export class Interface {
       void shell.openExternal('release' in s && s.release ? s.release.page : RELEASES_PAGE);
     });
     ipcMain.on(C.openUrl, (_e, url: string) => {
-      // Only the links the catalog carries (key pages, downloads) and the sign-in pages OpenClaw,
-      // Claude Code or OpenRouter just showed.
+      // Only the links the catalog carries (key pages, downloads) and the sign-in page
+      // OpenRouter just showed.
       const known = BRAINS.flatMap((b) => [b.keyUrl, b.downloadUrl]).filter(Boolean);
       if (known.includes(url) || this.signInUrls.has(url)) void shell.openExternal(url);
     });

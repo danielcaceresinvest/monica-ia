@@ -48,7 +48,8 @@ export interface CerebroBridge {
   install(): Promise<ApplyResult>;
   models(brain: string): Promise<string[]>;
   apply(request: ApplyRequest): Promise<ApplyResult>;
-  terminal(what: { brain?: string; wizard?: boolean }): Promise<ApplyResult>;
+  /** Opens OpenClaw's own setup assistant in a terminal. */
+  terminal(): Promise<ApplyResult>;
   /** Stops a setup in progress, such as a sign-in waiting for the browser. */
   cancel(): void;
   openUrl(url: string): void;
