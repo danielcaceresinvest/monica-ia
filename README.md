@@ -61,7 +61,6 @@ Todo esto se cambia desde su menú, sin tocar archivos:
 | --- | --- | --- |
 | **Forma** | Isla dinámica, que flota bajo el borde de la pantalla, o notch dinámico, que cuelga de él | Ajustes › Forma («Forma y luz» en el Mac) |
 | **Voz** | La de Mónica, la de Siri en el Mac u otras seis en Windows y Linux | Ajustes › Voz |
-| **Personalidad** | La de siempre o **Paisa coqueta**: te habla de vos, con picardía, y te dice «papi». En modo clase vuelve a ser la de siempre | Ajustes › Voz |
 | **Modelo** | Cualquiera de los modelos gratis de OpenRouter, o «Automático» | Menú › Modelo |
 | **Luz** | Más calma o más oleaje, y cuánto reacciona a la voz | Ajustes › Luz («Forma y luz» en el Mac) |
 
@@ -164,7 +163,6 @@ Se desactiva en Ajustes › Actualizaciones. Para probarlo sin publicar nada: `V
 | `wakeWords` | Palabras de activación, sin tildes (`["oye monica", "monica"]`). Cámbialas para que tu asistente se llame de otra forma. |
 | `ownVoice` | `true`, la voz de Mónica; `false`, la de Siri. |
 | `voiceId` | Identificador de la voz de Siri. |
-| `persona` | `normal` o `paisa`, coqueta y de Medellín. En modo clase siempre es `normal`. |
 | `shape` | `island` o `notch`. Si no está, la que le va a la pantalla. En el MacBook Pro OLED no se usa. |
 | `locale` | Idioma del reconocimiento (`es_ES`). |
 | `sessionKey` | Sesión de OpenClaw a la que habla (`agent:main:voz`). |

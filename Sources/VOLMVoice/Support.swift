@@ -34,7 +34,7 @@ struct Settings: Codable {
     var wakeWords = ["oye monica", "monica"]
     /// Mónica's own voice; off, the Siri one in `voiceId`, which also covers for hers until it is downloaded.
     var ownVoice = true
-    /// How she talks: as herself, or as «la paisa».
+    /// How she talks: as herself, or as «la paisa», not offered in the settings until her voice is ready.
     var persona = Persona.normal
     var voiceId = "com.apple.siri.natural.Luisa"
     /// Where she appears at the top of the screen; nil, the shape that suits it.
