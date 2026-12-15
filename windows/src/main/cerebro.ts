@@ -62,6 +62,8 @@ export function terminalCommands(platform: NodeJS.Platform, line: string): { com
 }
 
 export interface CerebroOptions {
+  /** The OpenClaw agent Mónica talks to, which can have a model of its own; `main` by default. */
+  agent?: () => string;
   locate: () => Promise<OpenClawLaunch | null>;
   log: (message: string) => void;
   platform?: NodeJS.Platform;
@@ -115,19 +117,32 @@ export class Cerebro {
 
   async status(): Promise<CerebroStatus> {
     const launch = await this.cli.launch();
-    if (!launch) return { found: false, configured: false, running: false, service: false, model: null, brain: null, ready: false, providers: [] };
+    if (!launch) return { found: false, configured: false, running: false, service: false, model: null, brain: null, ready: false, pinned: false, providers: [] };
+    // A model set on Mónica's agent wins over OpenClaw's default, so ask about the agent. A session key
+    // with an agent OpenClaw does not know falls back to the default.
+    let agent = ['--agent', this.agent()];
+    const modelStatus = async () => {
+      const result = await this.cli.run(['models', 'status', ...agent, '--json'], { timeoutMs: 30_000 });
+      if (result?.code === 0) return result;
+      agent = [];
+      return this.cli.run(['models', 'status', '--json'], { timeoutMs: 30_000 });
+    };
     const [version, gateway, models] = await Promise.all([
       this.cli.run(['--version'], { timeoutMs: 30_000 }),
       this.cli.run(['gateway', 'status', '--json'], { timeoutMs: 30_000 }),
-      this.cli.run(['models', 'status', '--json'], { timeoutMs: 30_000 }),
+      modelStatus(),
     ]);
     const state = gatewayState(parseJsonTail(gateway?.stdout ?? ''));
-    const info = parseJsonTail<{ resolvedDefault?: string | null; auth?: { providers?: { provider?: string }[] } }>(models?.stdout ?? '');
+    const info = parseJsonTail<{
+      resolvedDefault?: string | null;
+      modelConfig?: { defaultSource?: string };
+      auth?: { providers?: { provider?: string }[] };
+    }>(models?.stdout ?? '');
     const model = info?.resolvedDefault ?? null;
     const providers = (info?.auth?.providers ?? []).map((p) => p.provider ?? '').filter(Boolean);
     let ready = false;
     if (model && state.configured) {
-      const check = await this.cli.run(['models', 'status', '--check'], { timeoutMs: 60_000 });
+      const check = await this.cli.run(['models', 'status', ...agent, '--check'], { timeoutMs: 60_000 });
       ready = check?.code === 0;
     }
     return {
@@ -140,8 +155,13 @@ export class Cerebro {
       model,
       brain: brainForModel(model)?.id ?? null,
       ready,
+      pinned: info?.modelConfig?.defaultSource === 'agent',
       providers,
     };
+  }
+
+  private agent(): string {
+    return this.options.agent?.() ?? 'main';
   }
 
   /** Runs OpenClaw's official installer, reporting its output line by line. */
@@ -328,6 +348,18 @@ export class Cerebro {
 
   private async done(onLine: (line: string) => void): Promise<ApplyResult> {
     let after = await this.status();
+    if (after.pinned) {
+      // The model just chosen is OpenClaw's default, and Mónica's agent has another one that wins.
+      onLine('Quitando el modelo que tenía fijado el agente de Mónica…');
+      const unset = ['config', 'unset', `agents.entries.${this.agent()}.model`];
+      this.options.log(`cerebro: openclaw ${unset.join(' ')} (was ${after.model})`);
+      const result = await this.cli.run(unset, { timeoutMs: 60_000 });
+      if (result?.code !== 0) {
+        const title = `El agente de Mónica sigue usando ${after.model}`;
+        return { ok: false, message: result ? failure(title, result) : `${title}.`, status: after };
+      }
+      after = await this.status();
+    }
     // A Gateway installed a moment ago takes a few seconds to answer.
     for (let i = 0; i < 3 && after.configured && !after.running; i++) {
       await new Promise((resolve) => setTimeout(resolve, this.options.gatewayWaitMs ?? 3000));

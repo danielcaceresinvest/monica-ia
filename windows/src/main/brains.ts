@@ -100,6 +100,11 @@ export function findBrain(id: string): Brain | undefined {
   return BRAINS.find((b) => b.id === id);
 }
 
+/** The OpenClaw agent a session key belongs to: `main` for `agent:main:voz`. */
+export function agentOf(sessionKey: string): string {
+  return /^agent:([^:]+):/.exec(sessionKey)?.[1] ?? 'main';
+}
+
 /** The brain a model belongs to; undefined for one set up outside Mónica, such as a paid model. */
 export function brainForModel(model: string | null): Brain | undefined {
   if (!model) return undefined;

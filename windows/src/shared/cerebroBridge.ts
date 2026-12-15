@@ -19,6 +19,8 @@ export interface CerebroStatus {
   brain: string | null;
   /** OpenClaw checked that the model's credentials work. */
   ready: boolean;
+  /** The model is set on Mónica's own agent, where it wins over OpenClaw's default. */
+  pinned: boolean;
   /** Providers that already have credentials. */
   providers: string[];
 }

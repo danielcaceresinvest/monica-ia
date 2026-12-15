@@ -6,7 +6,8 @@
 // FAKE_OLLAMA=1 pretends a local Ollama server with one model is running. FAKE_DAEMON=unsafe makes
 // installing the Gateway service fail like systemd does with a folder others can write to (issue #21).
 // In the state, `down` lists models that do not answer, `limited` means the account has no free
-// requests left, and `staleKey` is a saved key OpenRouter no longer accepts.
+// requests left, and `staleKey` is a saved key OpenRouter no longer accepts. `agentModel` is a model set
+// on the `main` agent, the only one there is, which wins over `model`.
 import fs from 'node:fs';
 
 const file = process.env.FAKE_OPENCLAW_STATE;
@@ -104,11 +105,18 @@ if (first === '--version') {
     state.configured = true;
     out({ ok: true, mode: 'local', authChoice: value('--auth-choice'), installDaemon: has('--install-daemon') });
   }
+} else if (first === 'config' && second === 'unset' && third === 'agents.entries.main.model') {
+  delete state.agentModel;
+} else if (first === 'models' && second === 'status' && (value('--agent') ?? 'main') !== 'main') {
+  process.stderr.write(`[openclaw] Reason: Unknown agent "${value('--agent')}".\n`);
+  code = 1;
 } else if (first === 'models' && second === 'status') {
-  const provider = state.model?.split('/')[0];
-  const usable = state.model && (state.providers.includes(provider) || state.model.startsWith('fake/'));
+  const pinned = has('--agent') && state.agentModel;
+  const model = pinned ? state.agentModel : state.model;
+  const provider = model?.split('/')[0];
+  const usable = model && (state.providers.includes(provider) || model.startsWith('fake/'));
   if (has('--check')) code = usable ? 0 : 1;
-  else out({ configPath: '/fake/openclaw.json', resolvedDefault: state.model, auth: { providers: state.providers.map((provider) => ({ provider })) } });
+  else out({ configPath: '/fake/openclaw.json', resolvedDefault: model, modelConfig: { defaultSource: pinned ? 'agent' : 'defaults' }, auth: { providers: state.providers.map((provider) => ({ provider })) } });
 } else if (first === 'models' && second === 'list') {
   const provider = value('--provider');
   const models = state.providers.includes(provider) ? (CATALOG[provider] ?? []) : [];

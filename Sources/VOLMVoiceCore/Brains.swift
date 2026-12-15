@@ -58,6 +58,12 @@ public enum Brains {
 
     public static func find(_ id: String) -> Brain? { all.first { $0.id == id } }
 
+    /// The OpenClaw agent a session key belongs to: `main` for `agent:main:voz`.
+    public static func agent(of sessionKey: String) -> String {
+        let parts = sessionKey.components(separatedBy: ":")
+        return parts.count > 2 && parts[0] == "agent" && !parts[1].isEmpty ? parts[1] : "main"
+    }
+
     /// The brain a model belongs to; nil for one set up outside Mónica, such as a paid model.
     public static func forModel(_ model: String?) -> Brain? {
         guard let model, let provider = model.split(separator: "/").first.map(String.init) else { return nil }

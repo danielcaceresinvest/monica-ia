@@ -16,6 +16,8 @@ public struct CerebroStatus: Equatable, Sendable {
     public var brain: String?
     /// OpenClaw checked that the model's credentials work.
     public var ready = false
+    /// The model is set on Mónica's own agent, where it wins over OpenClaw's default.
+    public var pinned = false
     /// Providers that already have credentials.
     public var providers: [String] = []
     public init() {}
@@ -144,6 +146,7 @@ public final class CerebroService: @unchecked Sendable {
     private let log: @Sendable (String) -> Void
     private let openURL: @Sendable (URL) -> Void
     private let exchange: OpenRouterSignIn.Exchange?
+    private let agent: String
     private let lock = NSLock()
     private var busy = false
     private var current: CancelToken?
@@ -151,11 +154,13 @@ public final class CerebroService: @unchecked Sendable {
     /// How long to wait between checks for a Gateway that was just installed (tests use zero).
     private let gatewayWait: Duration
 
-    /// `openURL` opens the OpenRouter sign-in in the browser; `exchange` and `gatewayWait` are for tests.
+    /// `openURL` opens the OpenRouter sign-in in the browser; `agent` is the OpenClaw agent Mónica talks
+    /// to, which can have a model of its own; `exchange` and `gatewayWait` are for tests.
     public init(locate: @escaping @Sendable () -> OpenClawCLI?, log: @escaping @Sendable (String) -> Void = { _ in },
-                openURL: @escaping @Sendable (URL) -> Void = { _ in }, exchange: OpenRouterSignIn.Exchange? = nil,
-                gatewayWait: Duration = .seconds(3)) {
+                openURL: @escaping @Sendable (URL) -> Void = { _ in }, agent: String = "main",
+                exchange: OpenRouterSignIn.Exchange? = nil, gatewayWait: Duration = .seconds(3)) {
         self.locate = locate
+        self.agent = agent
         self.gatewayWait = gatewayWait
         self.log = log
         self.openURL = openURL
@@ -177,8 +182,8 @@ public final class CerebroService: @unchecked Sendable {
         s.path = cli.label
         async let version = cli.run(["--version"], timeout: 30)
         async let gateway = cli.run(["gateway", "status", "--json"], timeout: 30)
-        async let models = cli.run(["models", "status", "--json"], timeout: 30)
-        let v = await version, g = await gateway, m = await models
+        async let models = modelStatus(cli)
+        let v = await version, g = await gateway, (m, scope) = await models
         s.version = v.stdout.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").last?
             .replacingOccurrences(of: "OpenClaw ", with: "")
         let state = Brains.gatewayState(Brains.parseJSONTail(g.stdout))
@@ -187,12 +192,22 @@ public final class CerebroService: @unchecked Sendable {
         s.service = state.service
         let info = Brains.parseJSONTail(m.stdout) as? [String: Any]
         s.model = info?["resolvedDefault"] as? String
+        s.pinned = (info?["modelConfig"] as? [String: Any])?["defaultSource"] as? String == "agent"
         s.providers = (((info?["auth"] as? [String: Any])?["providers"] as? [[String: Any]]) ?? []).compactMap { $0["provider"] as? String }
         s.brain = Brains.forModel(s.model)?.id
         if s.model != nil, s.configured {
-            s.ready = await cli.run(["models", "status", "--check"], timeout: 60).code == 0
+            s.ready = await cli.run(["models", "status"] + scope + ["--check"], timeout: 60).code == 0
         }
         return s
+    }
+
+    /// A model set on Mónica's agent wins over OpenClaw's default, so this asks about the agent. A
+    /// session key with an agent OpenClaw does not know falls back to the default.
+    private func modelStatus(_ cli: OpenClawCLI) async -> (CLIResult, [String]) {
+        let scope = ["--agent", agent]
+        let own = await cli.run(["models", "status"] + scope + ["--json"], timeout: 30)
+        if own.code == 0 { return (own, scope) }
+        return (await cli.run(["models", "status", "--json"], timeout: 30), [])
     }
 
     /// Runs OpenClaw's official rootless installer (Node and OpenClaw in ~/.openclaw, no sudo).
@@ -360,6 +375,18 @@ public final class CerebroService: @unchecked Sendable {
 
     private func done(_ onLine: @Sendable (String) -> Void) async -> CerebroResult {
         var after = await status()
+        if after.pinned, let cli = locate() {
+            // The model just chosen is OpenClaw's default, and Mónica's agent has another one that wins.
+            onLine("Quitando el modelo que tenía fijado el agente de Mónica…")
+            let unset = ["config", "unset", "agents.entries.\(agent).model"]
+            let was = after.model ?? "-"
+            log("cerebro: openclaw \(unset.joined(separator: " ")) (was \(was))")
+            let r = await cli.run(unset, timeout: 60)
+            guard r.code == 0 else {
+                return CerebroResult(ok: false, message: failure("El agente de Mónica sigue usando \(was)", r), status: after)
+            }
+            after = await status()
+        }
         // A Gateway installed a moment ago takes a few seconds to answer.
         for _ in 0..<3 where after.configured && !after.running {
             try? await Task.sleep(for: gatewayWait)
