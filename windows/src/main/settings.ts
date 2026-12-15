@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import type { Persona } from '../core/persona';
 import type { Shape } from '../shared/view';
 
 /** Everything in `config.json`. Unknown or mistyped fields fall back to these defaults. */
@@ -29,6 +30,8 @@ export interface Settings {
   urlKey: string;
   /** Voice id from the catalog in models.ts. */
   voice: string;
+  /** How she talks: as herself, or as «la paisa». */
+  persona: Persona;
   /** 1 is normal; 1.1 is a little faster. */
   voiceSpeed: number;
   /** Speech recognition model id from the catalog in models.ts. */
@@ -65,6 +68,7 @@ export function defaultSettings(): Settings {
     briefingPrompt: 'Dame el resumen de la mañana: mi agenda de hoy, los correos importantes sin leer y el tiempo. Breve.',
     urlKey: '',
     voice: 'monica',
+    persona: 'normal',
     voiceSpeed: 1,
     recognizer: 'kroko-es',
     openclawCommand: [],
@@ -90,6 +94,7 @@ export function mergeSettings(raw: unknown): Settings {
     }
   }
   if (settings.shape !== 'notch') settings.shape = 'island';
+  if (settings.persona !== 'paisa') settings.persona = 'normal';
   // Files from before she had her own voice carry the old default, which nobody chose.
   if (!('shape' in input) && settings.voice === 'sharvard-f') settings.voice = 'monica';
   return settings;

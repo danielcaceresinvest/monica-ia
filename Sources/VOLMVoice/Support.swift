@@ -34,6 +34,8 @@ struct Settings: Codable {
     var wakeWords = ["oye monica", "monica"]
     /// Mónica's own voice; off, the Siri one in `voiceId`, which also covers for hers until it is downloaded.
     var ownVoice = true
+    /// How she talks: as herself, or as «la paisa».
+    var persona = Persona.normal
     var voiceId = "com.apple.siri.natural.Luisa"
     /// Where she appears at the top of the screen; nil, the shape that suits it.
     var shape: IslandShape?
@@ -71,6 +73,7 @@ struct Settings: Codable {
         let d = Settings()
         wakeWords = try c.decodeIfPresent([String].self, forKey: .wakeWords) ?? d.wakeWords
         ownVoice = try c.decodeIfPresent(Bool.self, forKey: .ownVoice) ?? d.ownVoice
+        persona = (try? c.decodeIfPresent(Persona.self, forKey: .persona)) ?? d.persona
         shape = (try? c.decodeIfPresent(IslandShape.self, forKey: .shape)) ?? nil
         voiceId = try c.decodeIfPresent(String.self, forKey: .voiceId) ?? d.voiceId
         sessionKey = try c.decodeIfPresent(String.self, forKey: .sessionKey) ?? d.sessionKey

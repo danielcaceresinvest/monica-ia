@@ -24,6 +24,8 @@ describe('settings', () => {
     expect(mergeSettings({ voice: 'davefx' }).voice).toBe('davefx');
     expect(mergeSettings({ voice: 'sharvard-f', shape: 'notch' })).toMatchObject({ voice: 'sharvard-f', shape: 'notch' });
     expect(mergeSettings({ shape: 'triangle' }).shape).toBe('island');
+    expect(mergeSettings({ persona: 'pirata' }).persona).toBe('normal');
+    expect(mergeSettings({ persona: 'paisa' }).persona).toBe('paisa');
   });
 
   it('creates the file with a link secret and keeps fields it does not know', () => {

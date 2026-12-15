@@ -38,6 +38,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private var island: IslandController?
     private var ticker: Timer?
     private var currentPrompt: Int?
+    private var personaPrompt = PersonaPrompt()
     private var hotkeyTimer: Timer?
     private var rightOptionSince: Double?
     private var rightOptionDown = false
@@ -465,7 +466,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     // MARK: - ConversationEffects
 
     func sendPrompt(_ text: String) {
-        currentPrompt = bridge.prompt(text)
+        currentPrompt = bridge.prompt(personaPrompt.wrap(text, chosen: prefs.persona, audience: stageOpen))
         if currentPrompt == nil { controller.agentFailed("sin conexión", at: now) }
     }
 
@@ -474,7 +475,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
         currentPrompt = nil
     }
 
-    func speak(_ sentence: String) { speech.speak(sentence) }
+    /// «Modo clase» is for a room full of people: there she is herself.
+    func speak(_ sentence: String) { speech.speak(sentence, as: prefs.persona.now(audience: stageOpen)) }
     func stopSpeaking() { speech.stop() }
 
     func conversationChanged(state: VoiceState, subtitles: Subtitles, followUpProgress: Double) {

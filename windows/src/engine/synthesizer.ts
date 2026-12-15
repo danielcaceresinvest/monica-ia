@@ -1,3 +1,4 @@
+import { PERSONAS, type Persona, accented } from '../core/persona';
 import { spokenText } from '../core/spokenText';
 
 /**
@@ -50,6 +51,8 @@ export interface SpeakJob {
   id: number;
   gen: number;
   text: string;
+  /** Only her own voice has one for each. */
+  persona?: Persona;
 }
 
 export interface SpeechPCM {
@@ -62,6 +65,8 @@ export interface SpeechPCM {
 /** Supertonic's refinement steps: more sound better. A computer that cannot keep up gets fewer. */
 const STEPS = 8;
 const FEWER_STEPS = 5;
+/** «La paisa» takes her time. */
+const PACE: Record<Persona, number> = { normal: 1, paisa: 0.92 };
 
 /**
  * Turns sentences into audio one at a time, in order. `stop` drops everything queued and makes the
@@ -107,7 +112,7 @@ export class SentenceSynthesizer {
     let sampleRate = this.tts?.sampleRate ?? 22_050;
     if (this.tts) {
       try {
-        const audio = await this.generate(this.tts, job.text);
+        const audio = await this.generate(this.tts, job);
         if (audio) ({ samples, sampleRate } = audio);
       } catch (error) {
         this.log(`tts failed for "${job.text}": ${String(error)}`);
@@ -119,12 +124,15 @@ export class SentenceSynthesizer {
     this.busy = false;
     void this.next();
   }
-  private async generate(tts: OfflineTtsLike, text: string): Promise<{ samples: Float32Array; sampleRate: number } | null> {
-    const { kind, speed } = this.voice;
-    const sid = Math.min(this.voice.speaker, Math.max(0, tts.numSpeakers - 1));
-    if (kind === 'piper') return tts.generateAsync({ text, sid, speed, enableExternalBuffer: false });
+  private async generate(tts: OfflineTtsLike, { text, persona = 'normal' }: SpeakJob): Promise<{ samples: Float32Array; sampleRate: number } | null> {
+    if (this.voice.kind === 'piper') {
+      const sid = Math.min(this.voice.speaker, Math.max(0, tts.numSpeakers - 1));
+      return tts.generateAsync({ text, sid, speed: this.voice.speed, enableExternalBuffer: false });
+    }
+    const sid = PERSONAS.indexOf(persona);
+    const speed = this.voice.speed * PACE[persona];
     // Piper spells out figures by itself; Supertonic mumbles them.
-    const spoken = spokenText(text);
+    const spoken = accented(spokenText(text), persona);
     if (!/[\p{L}\p{N}]/u.test(spoken)) return null;
     const began = Date.now();
     const audio = await tts.generateAsync({
