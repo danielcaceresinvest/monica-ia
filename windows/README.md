@@ -1,6 +1,6 @@
 # VOLM Voice para Windows y Linux
 
-Mónica en Windows y Linux. Dices «Mónica», le hablas en español y te contesta con voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
+Mónica en Windows y Linux. Dices «Mónica», le hablas en español y te contesta con su propia voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
 
 Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de Mónica funcionan sin conexión. Lo que le pides sale hacia el modelo que tenga configurado OpenClaw.
 
@@ -22,7 +22,7 @@ Todo el audio se procesa en tu ordenador: el reconocimiento de voz y la voz de M
 - Ubuntu 22.04 o posterior, Debian 12 o cualquier distribución que instale paquetes `.deb`, en x64 o ARM64.
 - **OpenClaw**. Si no lo tienes, Mónica lo instala en `~/.openclaw` desde su ventana [Cerebro](#cerebro-openclaw-y-el-modelo). Si ya lo tienes, lo busca en el PATH, `~/.openclaw/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.npm-global/bin` y `~/.volta/bin`. En otro sitio (por ejemplo, con nvm), pon la ruta en Ajustes › OpenClaw › Comando.
 - Un escritorio con compositor (GNOME, KDE…) para que la isla sea transparente, y la extensión AppIndicator en GNOME para ver el icono de la bandeja.
-- Unos 400 MB libres. Los modelos se descargan en `~/.local/share/volm-voice/models`.
+- Unos 500 MB libres. Los modelos se descargan en `~/.local/share/volm-voice/models`.
 
 La tecla para hablar solo funciona en Windows. En Linux se habla diciendo «Mónica» o con «Hablar con Mónica» en la bandeja. Tampoco hay «Abrir al iniciar sesión»: añade `volm-voice` a las aplicaciones de inicio de tu escritorio.
 
@@ -94,6 +94,7 @@ Si OpenClaw no consigue instalar su servicio, la ventana dice por qué y Mónica
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
 - Mientras habláis, una isla negra flota bajo el borde superior de la pantalla. Si prefieres que cuelgue del borde, como un notch, cámbialo en Ajustes › Forma. Se ilumina desde abajo: plateada cuando hablas tú, azul cuando habla ella. Dentro aparece lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
+- En Ajustes › Voz eliges su voz y su personalidad: la de siempre o «Paisa coqueta», que te habla de vos y te dice «papi».
 - Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
 - **Modo clase**: una ventana grande que se ilumina con la voz, con subtítulos para proyectar. Un clic en la luz, y te escucha. Doble clic o F11 para pantalla completa; espacio para hablar.
