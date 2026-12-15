@@ -148,21 +148,6 @@ struct SettingsView: View {
                 }
             }
 
-            row("Personalidad") {
-                Picker("", selection: $model.prefs.persona) {
-                    Text("La de siempre").tag(Persona.normal)
-                    Text("Paisa coqueta").tag(Persona.paisa)
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            row("") {
-                Text("La paisa te habla de vos, con picardía, y te dice «papi». En modo clase, Mónica vuelve a ser la de siempre.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
             Divider()
             Text("Forma y luz").font(.headline)
             // Around the Dynamic Island of a MacBook Pro there is nothing to choose.

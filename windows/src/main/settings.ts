@@ -30,7 +30,7 @@ export interface Settings {
   urlKey: string;
   /** Voice id from the catalog in models.ts. */
   voice: string;
-  /** How she talks: as herself, or as «la paisa». */
+  /** How she talks: as herself, or as «la paisa», not offered in the settings until her voice is ready. */
   persona: Persona;
   /** 1 is normal; 1.1 is a little faster. */
   voiceSpeed: number;

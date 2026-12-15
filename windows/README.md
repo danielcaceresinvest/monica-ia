@@ -94,7 +94,7 @@ Si OpenClaw no consigue instalar su servicio, la ventana dice por qué y Mónica
 - Tras la respuesta hay unos segundos para seguir hablando sin repetir su nombre.
 - «Mónica, cállate» la interrumpe. «Gracias, Mónica» cierra la conversación.
 - Mientras habláis, una isla negra flota bajo el borde superior de la pantalla. Si prefieres que cuelgue del borde, como un notch, cámbialo en Ajustes › Forma. Se ilumina desde abajo: plateada cuando hablas tú, azul cuando habla ella. Dentro aparece lo que has dicho, lo que contesta y lo que está haciendo («Con tu correo», «Consultando la web»). Un clic en la isla la pone a escuchar, envía lo que llevas dicho o la para.
-- En Ajustes › Voz eliges su voz y su personalidad: la de siempre o «Paisa coqueta», que te habla de vos y te dice «papi».
+- En Ajustes › Voz eliges su voz y su velocidad.
 - Si Mónica pide confirmación («¿Lo envío?»), la isla enseña una tarjeta con «No» y «Sí, hazlo». También puedes contestar en voz alta.
 - Antes de eliminar algo, Mónica te pregunta, y lo que apruebas va a la papelera ([cómo funciona](../README.md#no-borra-nada-sin-preguntarte)). Las unidades de red y las memorias USB no tienen papelera en Windows: ahí no borra.
 - Icono de la bandeja: un clic, y te escucha. Con el botón derecho se abre el menú: pausar la escucha, mantener una tecla para hablar, abrir al iniciar sesión, modo clase, reconectar con OpenClaw, ajustes y registro.
@@ -113,7 +113,6 @@ Casi todo se cambia en **Ajustes…** (menú de la bandeja) y se aplica al momen
 | --- | --- |
 | `shape` | `island` (por defecto) o `notch`. |
 | `voice` | Voz de Mónica: `monica` (por defecto, la suya), `sharvard-f`, `sharvard-m`, `davefx`, `miro`, `claude-mx`, `daniela-ar`. La nueva voz se descarga sola. |
-| `persona` | `normal` (por defecto) o `paisa`, coqueta y de Medellín. En modo clase siempre es `normal`. |
 | `voiceSpeed` | Velocidad de la voz (`1` normal, `1.1` algo más rápida). |
 | `pushToTalkKey` | Tecla que mantienes para hablar: `rctrl` (por defecto), `ralt`, `f8`…`f13`, `scrolllock`, `pause`, `insert`. |
 | `microphone` | Parte del nombre del micrófono si no quieres el predeterminado. |
