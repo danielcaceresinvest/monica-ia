@@ -35,6 +35,12 @@ public enum ACPCodec {
         ["sessionId": sessionId, "prompt": [["type": "text", "text": text]]]
     }
 
+    /// Why a request failed. OpenClaw's message is only "Internal error"; the reason comes in `data.details`.
+    public static func errorReason(_ error: [String: Any]) -> String {
+        if let details = (error["data"] as? [String: Any])?["details"] as? String, !details.isEmpty { return details }
+        return error["message"] as? String ?? "error"
+    }
+
     private static func line(_ object: [String: Any]) -> Data {
         var data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
         data.append(0x0A)

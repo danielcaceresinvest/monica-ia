@@ -219,6 +219,35 @@ struct CerebroTests {
         #expect(await s.models("groq").contains("groq/openai/gpt-oss-120b"))
     }
 
+    @Test func bringsBackAnArchivedConversation() async throws {
+        let key = "agent:main:voz"
+        _ = try service(state: ["configured": true, "archived": true, "providers": [], "calls": []])
+        let cli = OpenClawCLI(executable: node!, prefix: [fake.path], environment: environment())
+        let logs = Lines()
+        #expect(await SessionRestore.run(cli, key: key, log: { logs.add($0) }))
+        #expect(try saved()["archived"] as? Bool == false)
+        #expect(logs.all == ["session restore: agent:main:voz is back from the archive"])
+        // Once it is back there is nothing to change.
+        #expect(await SessionRestore.run(cli, key: key, log: { logs.add($0) }))
+        #expect(((try saved()["calls"] as? [String]) ?? []).filter { $0.contains("sessions.patch") }.count == 1)
+    }
+
+    @Test func saysWhenAnArchivedConversationWillNotComeBack() async throws {
+        _ = try service(state: ["configured": true, "archived": true, "archiveStuck": true, "providers": [], "calls": []])
+        let cli = OpenClawCLI(executable: node!, prefix: [fake.path], environment: environment())
+        let logs = Lines()
+        #expect(await !SessionRestore.run(cli, key: "agent:main:voz", log: { logs.add($0) }))
+        #expect(logs.all.first?.contains("failed") == true)
+    }
+
+    @Test func readsOpenClawsReasonForARefusedPrompt() {
+        let details = "Session \"agent:main:voz\" is archived. Restore it before starting new work."
+        let reason = ACPCodec.errorReason(["code": -32603, "message": "Internal error", "data": ["details": details]])
+        #expect(reason == details && SessionRestore.isArchived(reason))
+        #expect(ACPCodec.errorReason(["message": "Internal error"]) == "Internal error")
+        #expect(!SessionRestore.isArchived("Internal error"))
+    }
+
     @Test func terminalLineIsQuoted() throws {
         let line = try service().terminalLine(brain: "chatgpt-plan", wizard: false)
         #expect(line?.hasSuffix("models auth login --provider openai --set-default") == true)

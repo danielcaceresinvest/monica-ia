@@ -20,6 +20,8 @@ final class OpenClawBridge {
     private var activePrompt: Int?
     /// A cancelled prompt whose late updates must be dropped until its response arrives.
     private var cancelledPrompt: Int?
+    /// The prompt waiting for its conversation to come back from the archive.
+    private var restoringPrompt: Int?
     private var backoff: Double = 1
     private var stopped = false
 
@@ -47,21 +49,59 @@ final class OpenClawBridge {
     func prompt(_ text: String) -> Int? {
         guard let sessionId, isUp else { return nil }
         let id = request("session/prompt", ACPCodec.textPrompt(sessionId: sessionId, text: text)) { [weak self] inbound in
-            guard let self, case .response(let rid, let result, let error) = inbound else { return }
-            if self.activePrompt == rid { self.activePrompt = nil }
-            if self.cancelledPrompt == rid { self.cancelledPrompt = nil }
-            if let error {
-                self.onPromptError?(rid, error["message"] as? String ?? "error")
+            guard let self, case .response(let rid, _, let error) = inbound else { return }
+            let reason = error.map(ACPCodec.errorReason) ?? ""
+            if self.activePrompt == rid, SessionRestore.isArchived(reason), let cli = Self.cli() {
+                self.retryRestored(rid, text: text, reason: reason, cli: cli)
             } else {
-                self.onPromptDone?(rid, result?["stopReason"] as? String ?? "end_turn")
+                self.settle(rid, inbound)
             }
         }
         activePrompt = id
         return id
     }
 
+    /// The conversation was archived: brings it back and asks again, once, under the same prompt id.
+    private func retryRestored(_ id: Int, text: String, reason: String, cli: OpenClawCLI) {
+        Log.write("acp prompt refused: \(reason)")
+        restoringPrompt = id
+        let key = sessionKey
+        Task { @MainActor [weak self] in
+            let restored = await SessionRestore.run(cli, key: key, log: { Log.write($0) })
+            guard let self else { return }
+            if self.restoringPrompt == id { self.restoringPrompt = nil }
+            // Cancelled meanwhile, or the process went away and already reported it.
+            guard self.activePrompt == id else { return }
+            guard restored, let sessionId = self.sessionId else {
+                self.activePrompt = nil
+                self.onPromptError?(id, reason)
+                return
+            }
+            self.request("session/prompt", ACPCodec.textPrompt(sessionId: sessionId, text: text)) { [weak self] inbound in
+                self?.settle(id, inbound)
+            }
+        }
+    }
+
+    /// The agent finished with a prompt, well or badly.
+    private func settle(_ id: Int, _ inbound: ACPInbound) {
+        guard case .response(_, let result, let error) = inbound else { return }
+        if activePrompt == id { activePrompt = nil }
+        if cancelledPrompt == id { cancelledPrompt = nil }
+        if let error {
+            onPromptError?(id, ACPCodec.errorReason(error))
+        } else {
+            onPromptDone?(id, result?["stopReason"] as? String ?? "end_turn")
+        }
+    }
+
     func cancel() {
         guard let sessionId, let active = activePrompt else { return }
+        if active == restoringPrompt {
+            // Nothing is running yet: forgetting it is enough.
+            activePrompt = nil
+            return
+        }
         cancelledPrompt = active
         activePrompt = nil
         write(ACPCodec.notification(method: "session/cancel", params: ["sessionId": sessionId]))

@@ -6,6 +6,8 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ### Arreglado
 
+- Mónica vuelve a contestar después de 30 días sin usarla. OpenClaw archiva las conversaciones que llevan ese tiempo paradas y rechaza todo lo que se les envía; Mónica decía «No he podido completarlo» a cada pregunta, con cualquier modelo. Ahora recupera la conversación, con su historial, y repite la pregunta sola.
+- El log dice por qué OpenClaw rechaza una pregunta. Antes solo ponía `Internal error`.
 - Cerebro de Mónica: si OpenClaw no puede instalar su servicio, el Gateway, Mónica explica por qué en lugar de mostrar las últimas líneas de OpenClaw. En Linux, cuando la carpeta `~/.config/systemd/user` admite escritura de otros usuarios, dice qué carpeta es y cómo quitarles el permiso ([#21](https://github.com/danielcaceresinvest/monica-ia/issues/21)).
 - Si una primera configuración se quedó a medias, sin el servicio, Mónica lo instala con `openclaw gateway install` en el siguiente intento. Antes se lo saltaba, decía «Listo» y no contestaba.
 - Mónica ya no dice «Listo» si el Gateway de OpenClaw no responde.

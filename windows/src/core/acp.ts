@@ -73,6 +73,12 @@ export const ACPCodec = {
     return null;
   },
 
+  /** Why a request failed. OpenClaw's message is only "Internal error"; the reason comes in `data.details`. */
+  errorReason(error: JSONObject): string {
+    const details = isObject(error.data) ? str(error.data.details) : null;
+    return details || str(error.message) || 'error';
+  },
+
   /** Short Spanish status for the island while a tool runs. */
   statusForToolKind(kind: string | null | undefined): string {
     switch (kind) {

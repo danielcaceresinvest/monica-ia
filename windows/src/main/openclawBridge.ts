@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn as nodeSpawn, spawnSync } fr
 import { ACPCodec, type ACPInbound, type ACPUpdate, type JSONObject } from '../core';
 import { invocation } from './openclawCli';
 import type { OpenClawLaunch } from './openclawLocate';
+import { isArchivedError } from './sessionRestore';
 
 export interface BridgeOptions {
   sessionKey: string;
@@ -10,6 +11,8 @@ export interface BridgeOptions {
   /** Finds the program each time it (re)launches, so installing OpenClaw later just works. */
   locate: () => Promise<OpenClawLaunch | null>;
   log: (message: string) => void;
+  /** Brings an archived conversation back; resolves true when it can be used again. */
+  restoreSession?: (sessionKey: string) => Promise<boolean>;
   spawn?: typeof nodeSpawn;
   platform?: NodeJS.Platform;
   /** First retry delay in ms; doubles up to `maxBackoff`. */
@@ -36,6 +39,8 @@ export class OpenClawBridge {
   private activePrompt: number | null = null;
   /** A cancelled prompt whose late updates must be dropped until its response arrives. */
   private cancelledPrompt: number | null = null;
+  /** The prompt waiting for its conversation to come back from the archive. */
+  private restoringPrompt: number | null = null;
   private delay: number;
   private stopped = false;
   private relaunchTimer: NodeJS.Timeout | null = null;
@@ -77,24 +82,55 @@ export class OpenClawBridge {
   /** Returns the prompt id, or null when there is no session yet. */
   prompt(text: string): number | null {
     if (!this.sessionId || !this.isUp) return null;
-    const id = this.request('session/prompt', ACPCodec.textPrompt(this.sessionId, text), (inbound) => {
+    const id: number = this.request('session/prompt', ACPCodec.textPrompt(this.sessionId, text), (inbound) => {
       if (inbound.type !== 'response') return;
-      const rid = inbound.id;
-      if (this.activePrompt === rid) this.activePrompt = null;
-      if (this.cancelledPrompt === rid) this.cancelledPrompt = null;
-      if (inbound.error) {
-        this.onPromptError(rid, typeof inbound.error.message === 'string' ? inbound.error.message : 'error');
+      const reason = inbound.error ? ACPCodec.errorReason(inbound.error) : '';
+      if (this.activePrompt === id && this.options.restoreSession && isArchivedError(reason)) {
+        void this.retryRestored(id, text, reason);
       } else {
-        const reason = inbound.result?.stopReason;
-        this.onPromptDone(rid, typeof reason === 'string' ? reason : 'end_turn');
+        this.settle(id, inbound);
       }
     });
     this.activePrompt = id;
     return id;
   }
 
+  /** The conversation was archived: brings it back and asks again, once, under the same prompt id. */
+  private async retryRestored(id: number, text: string, reason: string): Promise<void> {
+    this.options.log(`acp prompt refused: ${reason}`);
+    this.restoringPrompt = id;
+    const restored = (await this.options.restoreSession?.(this.options.sessionKey).catch(() => false)) ?? false;
+    if (this.restoringPrompt === id) this.restoringPrompt = null;
+    // Cancelled meanwhile, or the process went away and already reported it.
+    if (this.activePrompt !== id) return;
+    if (!restored || !this.sessionId) {
+      this.activePrompt = null;
+      this.onPromptError(id, reason);
+      return;
+    }
+    this.request('session/prompt', ACPCodec.textPrompt(this.sessionId, text), (inbound) => this.settle(id, inbound));
+  }
+
+  /** The agent finished with a prompt, well or badly. */
+  private settle(id: number, inbound: ACPInbound): void {
+    if (inbound.type !== 'response') return;
+    if (this.activePrompt === id) this.activePrompt = null;
+    if (this.cancelledPrompt === id) this.cancelledPrompt = null;
+    if (inbound.error) {
+      this.onPromptError(id, ACPCodec.errorReason(inbound.error));
+    } else {
+      const reason = inbound.result?.stopReason;
+      this.onPromptDone(id, typeof reason === 'string' ? reason : 'end_turn');
+    }
+  }
+
   cancel(): void {
     if (!this.sessionId || this.activePrompt === null) return;
+    if (this.activePrompt === this.restoringPrompt) {
+      // Nothing is running yet: forgetting it is enough.
+      this.activePrompt = null;
+      return;
+    }
     this.cancelledPrompt = this.activePrompt;
     this.activePrompt = null;
     this.write(ACPCodec.notification('session/cancel', { sessionId: this.sessionId }));
