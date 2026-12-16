@@ -76,7 +76,9 @@ if (!app.requestSingleInstanceLock()) {
 
   if (app.isPackaged) {
     app.setAsDefaultProtocolClient(SCHEME);
-  } else if (process.argv[1]) {
+  } else if (process.argv[1] && process.platform !== 'darwin' && !process.env.VOLM_USER_DATA) {
+    // Not on a Mac, where the links belong to the native app, nor from a test profile: the system would keep
+    // sending them here after this run ends.
     app.setAsDefaultProtocolClient(SCHEME, process.execPath, [path.resolve(process.argv[1])]);
   }
 
