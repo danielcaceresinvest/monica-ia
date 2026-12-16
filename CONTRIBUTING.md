@@ -110,4 +110,4 @@ Las versiones las publica el autor. Hace falta un Mac, porque el `.dmg` no se pu
 
 ## Licencia
 
-VOLM Voice se publica bajo GPL-3.0. Al contribuir, aceptas que tu código se distribuya con esa licencia. Cualquier versión modificada que se distribuya debe seguir siendo abierta.
+Mónica se publica bajo GPL-3.0. Al contribuir, aceptas que tu código se distribuya con esa licencia. Cualquier versión modificada que se distribuya debe seguir siendo abierta.
