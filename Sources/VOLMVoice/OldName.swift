@@ -42,13 +42,54 @@ enum OldName {
         let alert = NSAlert()
         alert.messageText = "Mónica ya no se llama «VOLM Voice»"
         alert.informativeText = "La versión antigua sigue en Aplicaciones con ese nombre. Tus ajustes ya están en esta. ¿La muevo a la papelera?"
-        alert.addButton(withTitle: "Mover a la papelera")
-        alert.addButton(withTitle: "Dejarla")
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            UserDefaults.standard.set(true, forKey: "keepOldApp")
-            return
+        let answer = Answer(alert: alert, app: before)
+        for (title, action) in [("Mover a la papelera", #selector(Answer.trash)), ("Dejarla", #selector(Answer.keep))] {
+            let button = alert.addButton(withTitle: title)
+            button.target = answer
+            button.action = action
+            button.isEnabled = false
+            // The window can take the keyboard: a Return typed for something else must not throw the app away.
+            button.keyEquivalent = ""
         }
-        NSWorkspace.shared.recycle([before]) { _, error in Log.write(error.map { "old app: \($0.localizedDescription)" } ?? "old app: in the trash") }
+        // Not `runModal`: it would stop Mónica's timers until somebody answers, and a menu bar app opens it
+        // behind the other windows.
+        alert.layout()
+        alert.window.level = .floating
+        // It comes up while the person is doing something else: in the corner, and deaf for a moment, so that a
+        // click meant for what was there does not answer it.
+        if let room = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            alert.window.setFrameTopLeftPoint(NSPoint(x: room.maxX - alert.window.frame.width - 16, y: room.maxY - 16))
+        }
+        alert.window.orderFrontRegardless()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { alert.buttons.forEach { $0.isEnabled = true } }
+        question = answer
+    }
+
+    private static var question: Answer?
+
+    @MainActor
+    private final class Answer: NSObject {
+        let alert: NSAlert
+        let app: URL
+
+        init(alert: NSAlert, app: URL) {
+            self.alert = alert
+            self.app = app
+        }
+
+        @objc func trash() {
+            NSWorkspace.shared.recycle([app]) { _, error in Log.write(error.map { "old app: \($0.localizedDescription)" } ?? "old app: in the trash") }
+            close()
+        }
+
+        @objc func keep() {
+            UserDefaults.standard.set(true, forKey: "keepOldApp")
+            close()
+        }
+
+        private func close() {
+            alert.window.close()
+            question = nil
+        }
     }
 }
