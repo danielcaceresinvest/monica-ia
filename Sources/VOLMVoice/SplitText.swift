@@ -5,6 +5,19 @@ extension Fonts {
     static func text(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
         grotesk.map { Font.custom($0, size: size) } ?? .system(size: size, weight: weight)
     }
+
+    /// The same font as `text`, to measure with.
+    static func measure(_ size: CGFloat, weight: Font.Weight = .regular) -> NSFont {
+        grotesk.flatMap { NSFont(name: $0, size: size) } ?? .systemFont(ofSize: size, weight: weight == .medium ? .medium : .regular)
+    }
+
+    static func width(_ text: String, _ font: NSFont) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font]).width
+    }
+
+    static func lineHeight(_ font: NSFont) -> CGFloat {
+        (font.ascender - font.descender + font.leading).rounded(.up)
+    }
 }
 
 /// Comes in out of focus from below, and leaves the same way, upwards.
@@ -20,77 +33,20 @@ private struct OutOfFocus: ViewModifier {
     }
 }
 
-private extension EnvironmentValues {
-    /// 0 while a text is there, 1 once it has left.
-    @Entry var splitTextExit = 0.0
-}
-
-private struct SplitTextExit: ViewModifier, Animatable {
-    var progress: Double
-    var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        content.environment(\.splitTextExit, progress)
-    }
-}
-
 extension AnyTransition {
     static var focus: AnyTransition {
         .asymmetric(insertion: .modifier(active: OutOfFocus(away: 1), identity: OutOfFocus(away: 0)).animation(.timingCurve(0.165, 0.84, 0.44, 1, duration: 0.72)),
                     removal: .modifier(active: OutOfFocus(away: -1), identity: OutOfFocus(away: 0)).animation(.easeIn(duration: 0.36)))
     }
 
-    /// For `SplitText`, whose words come and go one by one.
-    static var split: AnyTransition {
-        .asymmetric(insertion: .identity, removal: .modifier(active: SplitTextExit(progress: 1), identity: SplitTextExit(progress: 0)).animation(.linear(duration: 0.5)))
-    }
-}
-
-/// Which word a piece of text belongs to.
-private struct WordIndex: TextAttribute {
-    let value: Int
-}
-
-/// Draws each word as it comes into focus and rises to its place, or as it leaves.
-private struct SplitTextRenderer: TextRenderer {
-    let words: [TimedWord]
-    let now: Double
-    let exit: Double
-    let size: CGFloat
-
-    /// Each word outlasts the gap to the next, so they come in as one soft wave.
-    static let entrance = 0.72
-    /// Share of the exit between the first word leaving and the last.
-    private static let exitStagger = 0.32
-
-    /// Words out of focus spill over their lines.
-    var displayPadding: EdgeInsets { EdgeInsets(top: size, leading: size, bottom: size, trailing: size) }
-
-    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
-        for run in layout.flatMap({ $0 }) {
-            let index = run[WordIndex.self]?.value ?? 0
-            guard words.indices.contains(index) else { continue }
-            // Arrival decelerates (GSAP's power3.out); leaving accelerates.
-            let here = 1 - pow(1 - min(1, max(0, (now - words[index].start) / Self.entrance)), 4)
-            let turn = Double(index) / Double(words.count) * Self.exitStagger
-            let gone = pow(min(1, max(0, (exit - turn) / (1 - Self.exitStagger))), 2)
-            guard here > 0, gone < 1 else { continue }
-            var word = context
-            word.opacity = here * (1 - gone)
-            word.translateBy(x: 0, y: size * (0.5 * (1 - here) - 0.4 * gone))
-            let blur = size * (0.6 * (1 - here) + 0.5 * gone)
-            if blur > 0.1 { word.addFilter(.blur(radius: blur)) }
-            word.draw(run)
-        }
-    }
+    /// For `SplitText`, whose words come in one by one and leave together.
+    static var split: AnyTransition { .asymmetric(insertion: .identity, removal: .focus) }
 }
 
 /// Text that comes into focus word by word: yours as it is heard, hers as she says it.
-/// The whole text takes its place at once, so nothing moves while it comes in. When it does not fit,
-/// it rolls up after the word being said.
+/// Each word is a view of its own, in a place worked out beforehand. When the text does not fit, it rolls
+/// up after the word being said. (A `TextRenderer` did this until macOS 27, where it draws the text out of
+/// place, cuts it and drops whole frames.)
 struct SplitText: View {
     let words: [TimedWord]
     let size: CGFloat
@@ -98,73 +54,79 @@ struct SplitText: View {
     let color: Color
     let lines: Int
     var spacing: CGFloat = 0
+    let width: CGFloat
 
-    @Environment(\.splitTextExit) private var exit
-    /// The time the last word got to its place: nothing is redrawn until another one comes.
-    @State private var settled: Double?
-    /// The height there is, and the one it takes down to the newest word.
-    @State private var room: CGFloat = 0
-    @State private var said: CGFloat = 0
+    /// Arrival decelerates (GSAP's power3.out). Each word outlasts the gap to the next, so they come in as one soft wave.
+    private static let arrive = Animation.timingCurve(0.165, 0.84, 0.44, 1, duration: 0.72)
+
+    /// How many words have come in.
+    @State private var said = 0
+
+    /// How many lines the text takes up on screen.
+    static func rows(_ words: [TimedWord], size: CGFloat, weight: Font.Weight = .regular, lines: Int, width: CGFloat) -> Int {
+        min(lines, flow(words, size: size, weight: weight, width: width).lines.count)
+    }
+
+    private static func flow(_ words: [TimedWord], size: CGFloat, weight: Font.Weight, width: CGFloat) -> WordFlow {
+        let font = Fonts.measure(size, weight: weight)
+        return WordFlow(widths: words.map { Fonts.width($0.text, font) }, space: Fonts.width(" ", font), width: width)
+    }
 
     var body: some View {
-        let end = (words.last?.start ?? 0) + SplitTextRenderer.entrance
-        let still = settled == end
-        let text = split
-        TimelineView(.animation(minimumInterval: nil, paused: still)) { timeline in
-            line(text, at: still ? .infinity : timeline.date.timeIntervalSinceReferenceDate)
-        }
-        .font(Fonts.text(size, weight: weight))
-        .lineSpacing(spacing)
-        .task(id: end) {
-            let wait = end - Date.timeIntervalSinceReferenceDate
-            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
-            if !Task.isCancelled { settled = end }
-        }
-    }
-
-    private func plain(_ words: some Sequence<TimedWord>) -> Text {
-        Text(verbatim: words.map(\.text).joined(separator: " "))
-    }
-
-    private var split: Text {
-        words.enumerated().reduce(Text(verbatim: "")) { text, word in
-            let piece = Text(verbatim: (word.offset == 0 ? "" : " ") + word.element.text).customAttribute(WordIndex(value: word.offset))
-            return Text("\(text)\(piece)")
-        }
-    }
-
-    private func line(_ text: Text, at now: Double) -> some View {
-        let over = max(0, said - room)
-        let rolled = over > 1
-        return plain(words)
-            .lineLimit(lines)
-            .frame(maxWidth: .infinity)
-            .hidden()
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
-            .background(alignment: .top) {
-                plain(words.prefix(while: { $0.start <= now }))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { said = $0 }
-            }
-            .overlay(alignment: .top) {
-                text
-                    .foregroundStyle(color)
-                    .textRenderer(SplitTextRenderer(words: words, now: now, exit: exit, size: size))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .offset(y: rolled ? -over : 0)
-                    .animation(.easeInOut(duration: 0.5), value: over)
-            }
-            .mask {
-                // Room around the words out of focus, except above once the first lines leave: they dissolve.
-                VStack(spacing: 0) {
-                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: rolled ? 20 : 0)
-                    Rectangle()
+        let flow = Self.flow(words, size: size, weight: weight, width: width)
+        let now = Date.timeIntervalSinceReferenceDate
+        // After another answer takes the place of this one, `said` still counts the old words.
+        let said = min(said, words.prefix { $0.start <= now }.count)
+        let first = flow.firstLine(said: said, showing: lines)
+        let pitch = Fonts.lineHeight(Fonts.measure(size, weight: weight)) + spacing
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(flow.lines.enumerated()), id: \.offset) { number, line in
+                // The lines that have rolled past leave upwards, out of focus, like everything else.
+                let passed = number < first
+                ZStack {
+                    ForEach(line.words, id: \.self) { index in
+                        piece(words[index].text, here: index < said, passed: passed)
+                            .animation(.easeInOut(duration: 0.4), value: passed)
+                            .position(x: flow.places[index].middle, y: pitch / 2)
+                            .transition(.identity)
+                    }
                 }
-                .padding(.top, rolled ? 0 : -size)
-                .padding([.horizontal, .bottom], -size)
-                .animation(.easeInOut(duration: 0.5), value: rolled)
+                .frame(width: width, height: pitch)
+                // A new word makes room for itself: the line glides, all in one piece, the new word too.
+                .geometryGroup()
+                .offset(x: line.margin)
+                .animation(Self.arrive, value: line.margin)
+                // The lines still to come wait where the last one goes, not on top of what is below the text.
+                .offset(y: pitch * CGFloat(min(number - first, lines - 1)) - spacing / 2)
+                .animation(.easeInOut(duration: 0.5), value: first)
+                .transition(.identity)
             }
+        }
+        .frame(width: width, height: max(0, CGFloat(min(lines, flow.lines.count)) * pitch - spacing), alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: words.map(\.text).joined(separator: " ")))
+        .task(id: words) {
+            while !Task.isCancelled {
+                let now = Date.timeIntervalSinceReferenceDate
+                let count = words.prefix { $0.start <= now }.count
+                if self.said != count { self.said = count }
+                guard count < words.count else { return }
+                try? await Task.sleep(for: .seconds(max(0.005, words[count].start - now)))
+            }
+        }
+    }
+
+    private func piece(_ text: String, here: Bool, passed: Bool) -> some View {
+        Text(verbatim: text)
+            .font(Fonts.text(size, weight: weight))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .frame(maxWidth: width)
+            .fixedSize()
+            .blur(radius: size * (here ? passed ? 0.5 : 0 : 0.6))
+            .opacity(here && !passed ? 1 : 0)
+            .offset(y: size * (here ? passed ? -0.4 : 0 : 0.5))
+            .animation(Self.arrive, value: here)
     }
 }
 
@@ -173,9 +135,11 @@ struct YourWords: View {
     let words: [TimedWord]
     let listening: Bool
     let size: CGFloat
+    let width: CGFloat
+    static let lines = 2
 
     var body: some View {
-        SplitText(words: words, size: size, color: Color(nsColor: Palette.silver), lines: 2)
+        SplitText(words: words, size: size, color: Color(nsColor: Palette.silver), lines: Self.lines, width: width)
             .opacity(listening ? 1 : 0.66)
             .animation(.easeInOut(duration: 0.5), value: listening)
     }
@@ -187,9 +151,10 @@ struct HerWords: View {
     let size: CGFloat
     var weight = Font.Weight.regular
     let lines: Int
+    let width: CGFloat
 
     var body: some View {
-        SplitText(words: words, size: size, weight: weight, color: Color(nsColor: Palette.paper), lines: lines, spacing: size * 0.13)
+        SplitText(words: words, size: size, weight: weight, color: Color(nsColor: Palette.paper), lines: lines, spacing: size * 0.13, width: width)
     }
 }
 
@@ -213,5 +178,8 @@ struct StatusLine: View {
             .transition(.focus)
         }
         .animation(.easeInOut(duration: 0.5), value: words)
+        .frame(maxWidth: .infinity)
+        // The new status moves along with the old one when the words above need more room, or less.
+        .geometryGroup()
     }
 }

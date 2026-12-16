@@ -23,13 +23,11 @@ struct StageView: View {
                     .frame(height: geo.size.height * 0.58)
                 VStack(spacing: unit * 0.32) {
                     if !vm.subtitles.you.isEmpty {
-                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: unit * 0.32)
-                            .frame(width: column)
+                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: unit * 0.32, width: column)
                             .transition(.split)
                     }
                     if !vm.subtitles.her.isEmpty {
-                        HerWords(words: vm.herWords.words, size: unit * 0.52, weight: .medium, lines: 5)
-                            .frame(width: column)
+                        HerWords(words: vm.herWords.words, size: unit * 0.52, weight: .medium, lines: 5, width: column)
                             .transition(.split)
                     }
                     if let card = vm.subtitles.card {
