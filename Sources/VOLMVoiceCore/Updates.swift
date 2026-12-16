@@ -65,7 +65,7 @@ public enum Updates {
 
     /// The Mac's .dmg among the release's files.
     public static func dmg(in release: Release) -> Asset? {
-        release.assets.first { $0.name.range(of: #"^VOLM-Voice-.+\.dmg$"#, options: .regularExpression) != nil }
+        release.assets.first { $0.name.range(of: #"^Monica-.+\.dmg$"#, options: .regularExpression) != nil }
     }
 
     /// The SHA256 of a file in a `shasum -a 256` listing.
@@ -158,13 +158,23 @@ public enum Updates {
         return (file, digest)
     }
 
+    /// The shell script that gives the app its new name once Mónica has quit, then opens it with `arguments`.
+    public static func renameScript(pid: Int32, from: String, to: String, arguments: [String] = []) -> String {
+        """
+        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+        [ -e \(quoted(to)) ] || mv \(quoted(from)) \(quoted(to))
+        open \(quoted(to))\(arguments.isEmpty ? "" : " --args " + arguments.map(quoted).joined(separator: " "))
+        """
+    }
+
+    private static func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+
     /// The shell script that swaps the app once Mónica has quit, then opens the new one.
     public static func swapScript(pid: Int32, staged: String, app: String) -> String {
-        let q = { (s: String) in "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        return """
+        """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-        rm -rf \(q(app)) && mv \(q(staged)) \(q(app)) && xattr -dr com.apple.quarantine \(q(app)) 2>/dev/null
-        open \(q(app))
+        rm -rf \(quoted(app)) && mv \(quoted(staged)) \(quoted(app)) && xattr -dr com.apple.quarantine \(quoted(app)) 2>/dev/null
+        open \(quoted(app))
         """
     }
 }

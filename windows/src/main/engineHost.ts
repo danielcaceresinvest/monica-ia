@@ -25,7 +25,7 @@ export class EngineHost {
 
   start(): void {
     this.stopped = false;
-    const child = utilityProcess.fork(this.script, [], { serviceName: 'VOLM Voice engine', stdio: 'pipe' });
+    const child = utilityProcess.fork(this.script, [], { serviceName: 'Mónica engine', stdio: 'pipe' });
     this.child = child;
     child.stdout?.on('data', (d: Buffer) => this.log(`engine: ${d.toString().trim()}`));
     child.stderr?.on('data', (d: Buffer) => {

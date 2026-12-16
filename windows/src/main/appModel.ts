@@ -176,7 +176,7 @@ export class AppModel implements ConversationEffects {
   // MARK: - Lifecycle
 
   start(): void {
-    this.logger.write(`--- VOLM Voice ${app.getVersion()} start (${process.platform} ${process.arch}, Electron ${process.versions.electron})`);
+    this.logger.write(`--- Mónica ${app.getVersion()} start (${process.platform} ${process.arch}, Electron ${process.versions.electron})`);
     this.applyPrefs();
     this.controller.effects = this;
 
@@ -263,7 +263,7 @@ export class AppModel implements ConversationEffects {
     this.engine.shutdown();
     this.tray?.destroy();
     this.tray = null;
-    this.logger.write('--- VOLM Voice stop');
+    this.logger.write('--- Mónica stop');
   }
 
   /** Sends to the audio window unless it is gone or reloading. */

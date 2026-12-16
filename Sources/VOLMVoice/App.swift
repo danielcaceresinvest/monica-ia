@@ -42,7 +42,7 @@ struct VOLMVoiceApp: App {
             Button("Buscar actualizaciones…") { model.openUpdate(check: true) }
             Button("Ver registro") { model.openLog() }
             Divider()
-            Button("Salir de VOLM Voice") { NSApp.terminate(nil) }
+            Button("Salir de Mónica") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
         } label: {
             Image(nsImage: Self.menuBarIcon)

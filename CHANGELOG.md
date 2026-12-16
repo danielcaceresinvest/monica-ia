@@ -20,6 +20,7 @@ Mónica estrena voz, isla y logo, piensa solo con modelos gratis y no borra nada
 
 ### Cambiado
 
+- **La app se llama Mónica.** Antes era «VOLM Voice». El nombre cambia solo al actualizar, y tus ajustes, permisos y modelos siguen donde estaban. Si en el Mac la instalas a mano, Mónica te pregunta si tira la antigua a la papelera.
 - **Luz en lugar de burbuja.** La isla y el modo clase se iluminan desde abajo: en plata cuando hablas tú, en azul hielo cuando habla ella, con un destello que va y viene mientras piensa. Mientras espera tu respuesta, la luz del borde se recoge hacia el centro. Con la isla cerrada ya no se dibuja nada.
 - El texto de la isla es más grande y los botones de las tarjetas ya no van en mayúsculas. En Ajustes, «Esfera» pasa a llamarse «Luz», con «Calma» y «Oleaje»; tus valores se conservan.
 - Los ajustes, la ventana Cerebro y el actualizador de Windows y Linux dejan el rojo y usan el mismo azul.

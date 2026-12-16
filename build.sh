@@ -1,10 +1,10 @@
 #!/bin/bash
-# Builds VOLM Voice.app and installs it in ~/Applications.
+# Builds Mónica.app and installs it in ~/Applications.
 # Signs with the local "VOLM Dev" certificate when present (see make-cert.sh) so macOS keeps the
 # mic and speech permissions across rebuilds; falls back to ad-hoc signing.
 #
 #   ./build.sh         build and install in ~/Applications
-#   ./build.sh --dmg   build build/VOLM-Voice-<version>.dmg to share, without installing
+#   ./build.sh --dmg   build build/Monica-<version>.dmg to share, without installing
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -17,10 +17,10 @@ if [[ $DMG == 1 ]]; then ARCHS=(--arch arm64 --arch x86_64); fi
 swift build -c release --product VOLMVoice ${ARCHS[@]+"${ARCHS[@]}"}
 BIN="$(swift build -c release ${ARCHS[@]+"${ARCHS[@]}"} --show-bin-path)/VOLMVoice"
 
-APP="build/VOLM Voice.app"
+APP="build/Mónica.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fonts"
-cp "$BIN" "$APP/Contents/MacOS/VOLM Voice"
+cp "$BIN" "$APP/Contents/MacOS/Monica"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/monica-voice.swift "$APP/Contents/Resources/"
 cp -R Resources/sherpa "$APP/Contents/Resources/"
@@ -48,20 +48,22 @@ fi
 if [[ $DMG == 1 ]]; then
   VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Resources/Info.plist)"
   STAGE="build/dmg"
-  OUT="build/VOLM-Voice-$VERSION.dmg"
+  OUT="build/Monica-$VERSION.dmg"
   rm -rf "$STAGE" "$OUT"
   mkdir -p "$STAGE"
   cp -R "$APP" "$STAGE/"
   ln -s /Applications "$STAGE/Applications"
-  hdiutil create -quiet -volname "VOLM Voice" -srcfolder "$STAGE" -format UDZO "$OUT"
+  hdiutil create -quiet -volname "Mónica" -srcfolder "$STAGE" -format UDZO "$OUT"
   rm -rf "$STAGE"
   echo "Built $OUT"
   exit 0
 fi
 
-DEST="$HOME/Applications/VOLM Voice.app"
+DEST="$HOME/Applications/Mónica.app"
 mkdir -p "$HOME/Applications"
-pkill -x "VOLM Voice" 2>/dev/null && sleep 1 || true
+# Until 0.3.0 it was called «VOLM Voice».
+pkill -x "Monica|VOLM Voice" 2>/dev/null && sleep 1 || true
+rm -rf "$HOME/Applications/VOLM Voice.app"
 rm -rf "$DEST"
 cp -R "$APP" "$DEST"
 echo "Installed $DEST"

@@ -39,11 +39,11 @@ describe('versions and releases', () => {
   });
 
   it('reads a GitHub release, trusting only this repository', () => {
-    const json = github('0.3.0', ['VOLM-Voice-0.3.0-setup.exe', 'SHA256SUMS.txt']);
+    const json = github('0.3.0', ['Monica-0.3.0-setup.exe', 'SHA256SUMS.txt']);
     json.assets.push({ name: 'evil.exe', browser_download_url: 'https://example.com/evil.exe', size: 1 });
     const release = releaseFromJson(json)!;
     expect(release.version).toBe('0.3.0');
-    expect(release.assets.map((a) => a.name)).toEqual(['VOLM-Voice-0.3.0-setup.exe', 'SHA256SUMS.txt']);
+    expect(release.assets.map((a) => a.name)).toEqual(['Monica-0.3.0-setup.exe', 'SHA256SUMS.txt']);
     expect(releaseFromJson({ ...json, html_url: 'https://example.com' })!.page).toBe('https://github.com/danielcaceresinvest/monica-ia/releases/latest');
     expect(releaseFromJson({ ...json, prerelease: true })).toBeNull();
     expect(releaseFromJson({ ...json, tag_name: 'nightly' })).toBeNull();
@@ -51,32 +51,32 @@ describe('versions and releases', () => {
 
   it('picks the installer for each system', () => {
     const release = releaseFromJson(
-      github('0.3.0', ['VOLM-Voice-0.3.0.dmg', 'VOLM-Voice-0.3.0-setup.exe', 'VOLM-Voice-0.3.0-amd64.deb', 'VOLM-Voice-0.3.0-arm64.deb', 'SHA256SUMS.txt']),
+      github('0.3.0', ['Monica-0.3.0.dmg', 'Monica-0.3.0-setup.exe', 'Monica-0.3.0-amd64.deb', 'Monica-0.3.0-arm64.deb', 'SHA256SUMS.txt']),
     )!;
-    expect(assetFor(release, 'win32', 'x64')?.name).toBe('VOLM-Voice-0.3.0-setup.exe');
-    expect(assetFor(release, 'linux', 'x64')?.name).toBe('VOLM-Voice-0.3.0-amd64.deb');
-    expect(assetFor(release, 'linux', 'arm64')?.name).toBe('VOLM-Voice-0.3.0-arm64.deb');
-    expect(assetFor(release, 'darwin', 'arm64')?.name).toBe('VOLM-Voice-0.3.0.dmg');
+    expect(assetFor(release, 'win32', 'x64')?.name).toBe('Monica-0.3.0-setup.exe');
+    expect(assetFor(release, 'linux', 'x64')?.name).toBe('Monica-0.3.0-amd64.deb');
+    expect(assetFor(release, 'linux', 'arm64')?.name).toBe('Monica-0.3.0-arm64.deb');
+    expect(assetFor(release, 'darwin', 'arm64')?.name).toBe('Monica-0.3.0.dmg');
     expect(assetFor(release, 'freebsd', 'x64')).toBeNull();
   });
 
   it('reads SHA256SUMS.txt and the notes', () => {
-    const sums = `${'a'.repeat(64)}  VOLM-Voice-0.3.0-setup.exe\n${'B'.repeat(64)} *VOLM-Voice-0.3.0.dmg\n`;
-    expect(sumFor(sums, 'VOLM-Voice-0.3.0-setup.exe')).toBe('a'.repeat(64));
-    expect(sumFor(sums, 'VOLM-Voice-0.3.0.dmg')).toBe('b'.repeat(64));
+    const sums = `${'a'.repeat(64)}  Monica-0.3.0-setup.exe\n${'B'.repeat(64)} *Monica-0.3.0.dmg\n`;
+    expect(sumFor(sums, 'Monica-0.3.0-setup.exe')).toBe('a'.repeat(64));
+    expect(sumFor(sums, 'Monica-0.3.0.dmg')).toBe('b'.repeat(64));
     expect(sumFor(sums, 'other')).toBeNull();
     expect(plainNotes('## Añadido\n\n- **Cerebro** sin `claves`.\n- Ver [detalles](https://x).\n')).toBe('Añadido\n\n• Cerebro sin claves.\n• Ver detalles.');
   });
 
   it('installs silently on Windows and through pkexec on Linux', () => {
-    expect(installCommand('win32', 'C:\\u\\VOLM-Voice-0.3.0-setup.exe')).toEqual({
-      command: 'C:\\u\\VOLM-Voice-0.3.0-setup.exe',
+    expect(installCommand('win32', 'C:\\u\\Monica-0.3.0-setup.exe')).toEqual({
+      command: 'C:\\u\\Monica-0.3.0-setup.exe',
       args: ['--updated', '/S', '--force-run'],
       detached: true,
     });
-    expect(installCommand('linux', '/home/ana/u/VOLM-Voice-0.3.0-amd64.deb')).toEqual({
+    expect(installCommand('linux', '/home/ana/u/Monica-0.3.0-amd64.deb')).toEqual({
       command: 'pkexec',
-      args: ['apt-get', 'install', '-y', '/home/ana/u/VOLM-Voice-0.3.0-amd64.deb'],
+      args: ['apt-get', 'install', '-y', '/home/ana/u/Monica-0.3.0-amd64.deb'],
       detached: false,
     });
     expect(installCommand('darwin', '/x.dmg')).toBeNull();
@@ -96,13 +96,13 @@ describe('the updater against a fake GitHub', () => {
   beforeEach(async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volm-updates-'));
     installer = Buffer.alloc(300_000, 7);
-    sums = `${createHash('sha256').update(installer).digest('hex')}  VOLM-Voice-0.3.0-setup.exe\n`;
+    sums = `${createHash('sha256').update(installer).digest('hex')}  Monica-0.3.0-setup.exe\n`;
     ran.length = 0;
     opened.length = 0;
     server = http.createServer((req, res) => {
       if (req.url === '/releases/latest') return void res.end(JSON.stringify(latest));
       if (req.url?.endsWith('/SHA256SUMS.txt')) return void res.end(sums);
-      if (req.url?.endsWith('/VOLM-Voice-0.3.0-setup.exe')) {
+      if (req.url?.endsWith('/Monica-0.3.0-setup.exe')) {
         res.writeHead(200, { 'Content-Length': installer.length });
         return void res.end(installer);
       }
@@ -110,7 +110,7 @@ describe('the updater against a fake GitHub', () => {
     });
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
-    latest = github('0.3.0', ['VOLM-Voice-0.3.0-setup.exe', 'SHA256SUMS.txt'], base);
+    latest = github('0.3.0', ['Monica-0.3.0-setup.exe', 'SHA256SUMS.txt'], base);
   });
 
   afterEach(() => {
@@ -148,7 +148,7 @@ describe('the updater against a fake GitHub', () => {
     expect((await u.check())?.version).toBe('0.3.0');
     expect(u.state.kind).toBe('available');
     expect(await u.install()).toBe(true);
-    const file = path.join(dir, 'VOLM-Voice-0.3.0-setup.exe');
+    const file = path.join(dir, 'Monica-0.3.0-setup.exe');
     expect(fs.readFileSync(file).equals(installer)).toBe(true);
     expect(ran).toEqual([{ command: file, args: ['--updated', '/S', '--force-run'] }]);
     expect(states).toEqual(expect.arrayContaining(['checking', 'available', 'downloading', 'installing']));
@@ -156,20 +156,20 @@ describe('the updater against a fake GitHub', () => {
   });
 
   it('refuses a download whose checksum does not match', async () => {
-    sums = `${'0'.repeat(64)}  VOLM-Voice-0.3.0-setup.exe\n`;
+    sums = `${'0'.repeat(64)}  Monica-0.3.0-setup.exe\n`;
     const u = updater();
     await u.check();
     expect(await u.install()).toBe(false);
     expect(u.state).toMatchObject({ kind: 'error', message: expect.stringMatching(/suma de comprobación/) });
     expect(ran).toEqual([]);
-    expect(fs.existsSync(path.join(dir, 'VOLM-Voice-0.3.0-setup.exe'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, 'Monica-0.3.0-setup.exe'))).toBe(false);
   });
 
   it('opens the installer when it cannot install by itself', async () => {
     const u = updater('0.2.0', async () => 126);
     await u.check();
     expect(await u.install()).toBe(false);
-    expect(opened).toEqual([path.join(dir, 'VOLM-Voice-0.3.0-setup.exe')]);
+    expect(opened).toEqual([path.join(dir, 'Monica-0.3.0-setup.exe')]);
   });
 
   it('opens the release page on a system without an installer', async () => {

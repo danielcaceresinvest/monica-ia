@@ -1,4 +1,4 @@
-# VOLM Voice para Windows y Linux
+# Mónica para Windows y Linux
 
 Mónica en Windows y Linux. Dices «Mónica», le hablas en español y te contesta con su propia voz. El cerebro es el mismo agente de [OpenClaw](https://github.com/openclaw/openclaw) que en el Mac.
 
@@ -32,18 +32,18 @@ Descarga el instalador de la [última versión](https://github.com/danielcaceres
 
 ### Windows
 
-Abre `VOLM-Voice-<versión>-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
+Abre `Monica-<versión>-setup.exe`. Se instala para tu usuario, sin pedir permisos de administrador, y deja un acceso en el menú Inicio. El instalador no está firmado: la primera vez Windows SmartScreen avisa; pulsa «Más información» y «Ejecutar de todas formas».
 
 Para desinstalar, ve a Configuración › Aplicaciones. Los modelos se quedan en `%LOCALAPPDATA%\VOLM Voice\models` y los ajustes en `%APPDATA%\VOLM Voice`; bórralos a mano si no vas a volver a usar Mónica.
 
 ### Linux
 
 ```bash
-sudo apt install ./VOLM-Voice-<versión>-amd64.deb   # o el de arm64
+sudo apt install ./Monica-<versión>-amd64.deb   # o el de arm64
 volm-voice
 ```
 
-Queda en el menú de aplicaciones como VOLM Voice, y registra los enlaces `volm-voice://`. Para desinstalar: `sudo apt remove volm-voice`. Los ajustes están en `~/.config/VOLM Voice` y los modelos en `~/.local/share/volm-voice`.
+Queda en el menú de aplicaciones como Mónica, y registra los enlaces `volm-voice://`. Para desinstalar: `sudo apt remove volm-voice`. Los ajustes están en `~/.config/VOLM Voice` y los modelos en `~/.local/share/volm-voice`.
 
 ### Actualizaciones
 
@@ -168,7 +168,7 @@ npm start           # la app de verdad
 npx electron . --cerebro        # la app, con la ventana Cerebro abierta
 npx electron . --update         # la app, buscando ya una versión nueva
 npm run pack        # la app empaquetada, sin instalador, para el sistema actual
-npm run dist:win    # el instalador de Windows (dist/VOLM-Voice-<versión>-setup.exe)
+npm run dist:win    # el instalador de Windows (dist/Monica-<versión>-setup.exe)
 npm run dist:linux  # los .deb de Linux, x64 y arm64
 npm run start:fake  # la app con el OpenClaw falso (scripts/fake-openclaw.mjs)
 npx electron . --demo --stage   # la interfaz sola, con texto de ejemplo

@@ -199,7 +199,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func show(model: AppModel) {
         if window == nil {
             let w = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            w.title = "Ajustes de VOLM Voice"
+            w.title = "Ajustes de Mónica"
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: SettingsView(model: model))
             w.delegate = self

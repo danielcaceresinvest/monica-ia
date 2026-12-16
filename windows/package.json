@@ -1,6 +1,6 @@
 {
   "name": "volm-voice-windows",
-  "productName": "VOLM Voice",
+  "productName": "Monica",
   "version": "0.3.0",
   "private": true,
   "description": "Mónica: asistente de voz en español con un agente de OpenClaw.",
@@ -37,7 +37,7 @@
   "author": "VOLM Studio",
   "build": {
     "appId": "studio.volm.voice",
-    "productName": "VOLM Voice",
+    "productName": "Monica",
     "copyright": "VOLM Studio · GPL-3.0",
     "directories": {
       "output": "dist"
@@ -67,7 +67,7 @@
     ],
     "protocols": [
       {
-        "name": "VOLM Voice",
+        "name": "Mónica",
         "schemes": [
           "volm-voice"
         ]
@@ -83,7 +83,8 @@
         }
       ],
       "icon": "resources/icon.png",
-      "artifactName": "VOLM-Voice-${version}-setup.${ext}",
+      "executableName": "VOLM Voice",
+      "artifactName": "Monica-${version}-setup.${ext}",
       "files": [
         "out/**/*",
         "!out/**/*.map",
@@ -99,7 +100,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": false,
       "createStartMenuShortcut": true,
-      "shortcutName": "VOLM Voice",
+      "shortcutName": "Mónica",
+      "uninstallDisplayName": "Mónica ${version}",
       "runAfterFinish": true,
       "license": "../LICENSE"
     },
@@ -128,9 +130,14 @@
       "icon": "resources/icon.png",
       "category": "Utility",
       "executableName": "volm-voice",
+      "desktop": {
+        "entry": {
+          "Name": "Mónica"
+        }
+      },
       "maintainer": "VOLM Studio",
       "synopsis": "Mónica, asistente de voz para OpenClaw",
-      "artifactName": "VOLM-Voice-${version}-${arch}.${ext}",
+      "artifactName": "Monica-${version}-${arch}.${ext}",
       "files": [
         "out/**/*",
         "!out/**/*.map",
