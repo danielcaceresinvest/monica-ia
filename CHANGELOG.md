@@ -4,18 +4,23 @@ Los cambios de cada versión de Mónica. El formato sigue [Keep a Changelog](htt
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-15
+
+Mónica estrena voz, isla y logo, piensa solo con modelos gratis y no borra nada sin preguntarte. Si tienes la 0.2.0, se actualiza sola.
+
 ### Añadido
 
-- **Nada se elimina sin tu permiso.** Antes de borrar un archivo, un correo, un evento o cualquier otra cosa, Mónica se para, te enseña qué se perdería y espera tu respuesta. Si dices que sí, los archivos van a la papelera, no se borran del todo. Antes esto era solo una instrucción para el modelo, que podía saltársela; ahora lo impone un complemento de OpenClaw, «Protección de Mónica», que frena la orden antes de que se ejecute. Las carpetas esenciales (tu carpeta personal, Documentos, el sistema, tus claves…) no las borra ni con permiso. Mónica lo instala sola y reinicia el Gateway de OpenClaw una vez.
+- **Nada se elimina sin tu permiso.** Antes de borrar un archivo, un correo, un evento o cualquier otra cosa, Mónica se para, te enseña qué se perdería y espera tu respuesta. Si dices que sí, los archivos van a la papelera, no se borran del todo. Antes esto era solo una instrucción para el modelo, que podía saltársela; ahora lo impone un complemento de OpenClaw, «Protección de Mónica», que frena la orden antes de que se ejecute. Las carpetas esenciales (tu carpeta personal, Documentos, el sistema, tus claves…) no las borra ni con permiso. Mónica lo instala sola, reinicia el Gateway de OpenClaw una vez y comprueba en cada arranque que está en marcha de verdad.
 - **Elegir el modelo desde el menú de Mónica**: «Modelo», en la barra de menús del Mac y en la bandeja de Windows y Linux, con los modelos gratis de OpenRouter. Arriba salen los recomendados y «Automático»; el resto, en «Más modelos gratis». Antes de cambiar, Mónica comprueba que el modelo contesta, y luego dice en voz alta con cuál piensa. Si no contesta, sigue con el que tenías. La lista sale de OpenRouter, así que los modelos nuevos aparecen solos; si algún día hay un DeepSeek gratis, irá el primero.
 - **Mónica tiene voz propia**, natural y la misma en Mac, Windows y Linux. Es una mezcla de voces de Supertonic 3 hecha para ella: no imita a nadie. Funciona en tu ordenador, sin conexión y gratis. La primera vez se descarga (129 MB; en el Mac, 19 MB más para el motor). Mientras tanto habla con la voz que ya tuvieras: en el Mac, la de Siri. En Ajustes › Voz puedes volver a la de antes.
 - Lee bien las cifras: horas, fechas, euros, porcentajes, teléfonos, medidas, siglas y direcciones de correo.
 - **Isla dinámica o notch dinámico.** En Windows y Linux, Mónica aparece ahora en una isla que flota bajo el borde de la pantalla; en Ajustes › Forma puedes volver al notch. En un MacBook con notch eliges entre los dos. En el MacBook Pro con pantalla OLED sale siempre de su Dynamic Island, sin nada que elegir.
-- **Las palabras se enfocan una a una.** Lo que dices aparece según lo oye Mónica, y su respuesta, al ritmo al que la dice. Cada palabra entra desenfocada y sube hasta su sitio, y al irse hace lo mismo. Si la respuesta no cabe, sube despacio siguiendo la voz, en lugar de cortarse de golpe.
+- **Las palabras se enfocan una a una.** Lo que dices aparece según lo oye Mónica, y su respuesta, al ritmo al que la dice. Cada palabra entra desenfocada y sube hasta su sitio; cuando se van, se desenfocan igual. Si la respuesta no cabe, sube despacio siguiendo la voz, en lugar de cortarse de golpe.
 - **Logo nuevo**: la ó de Mónica, con una gota por tilde, en la app, en la bandeja y en la barra de menús.
 
 ### Cambiado
 
+- **La app se llama Mónica.** Antes era «VOLM Voice». El nombre cambia solo al actualizar, y tus ajustes, permisos y modelos siguen donde estaban. Si en el Mac la instalas a mano, Mónica te pregunta si tira la antigua a la papelera.
 - **Luz en lugar de burbuja.** La isla y el modo clase se iluminan desde abajo: en plata cuando hablas tú, en azul hielo cuando habla ella, con un destello que va y viene mientras piensa. Mientras espera tu respuesta, la luz del borde se recoge hacia el centro. Con la isla cerrada ya no se dibuja nada.
 - El texto de la isla es más grande y los botones de las tarjetas ya no van en mayúsculas. En Ajustes, «Esfera» pasa a llamarse «Luz», con «Calma» y «Oleaje»; tus valores se conservan.
 - Los ajustes, la ventana Cerebro y el actualizador de Windows y Linux dejan el rojo y usan el mismo azul.
@@ -78,6 +83,7 @@ Primera versión con instaladores.
 
 - La CI de GitHub. Las comprobaciones se hacen en local antes de cada pull request.
 
-[Sin publicar]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.2.0...HEAD
+[Sin publicar]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/danielcaceresinvest/monica-ia/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/danielcaceresinvest/monica-ia/releases/tag/v0.1.0

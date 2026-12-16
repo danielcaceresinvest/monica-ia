@@ -141,7 +141,7 @@ final class UpdaterModel: ObservableObject {
         }
         guard releaseBuild, app.pathExtension == "app", FileManager.default.isWritableFile(atPath: parent.path) else {
             NSWorkspace.shared.open(dmg)
-            state = .failed("Se ha abierto el .dmg: arrastra VOLM Voice a Aplicaciones para cambiar la versión.", release)
+            state = .failed("Se ha abierto el .dmg: arrastra Mónica a Aplicaciones para cambiar la versión.", release)
             return
         }
         state = .installing(release, "Instalando. Mónica se cerrará y volverá a abrirse.")

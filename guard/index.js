@@ -2,12 +2,14 @@
 // says yes, and what they approve goes to the trash. It runs inside OpenClaw, before each tool, so it
 // holds whatever the model decides to do. It guards against mistakes and bad advice; it is not a
 // sandbox against a program written to get around it.
+import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspect } from './detect.js';
 import { Permissions } from './permission.js';
 
+const VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 const TRASH = path.join(path.dirname(fileURLToPath(import.meta.url)), 'trash.js');
 
 export class Guard {
@@ -139,6 +141,12 @@ export default {
   description: 'Antes de eliminar algo, Mónica pregunta.',
   register(api) {
     const guard = shared(api.pluginConfig?.sessions ?? []);
+    // Only the Gateway that is running the guard can answer this. Being installed is not being in force:
+    // a Gateway that started before the installation knows nothing about it.
+    api.registerGatewayMethod('monica-guard.status', ({ respond }) => respond(true, { version: VERSION, sessions: [...guard.sessions] }), {
+      scope: 'operator.read',
+      profileAccess: 'independent',
+    });
     // Only what a person sends raises this one; a message from another conversation does not.
     api.on('message_received', (event, ctx) => guard.heard(event.sessionKey ?? ctx?.sessionKey, event.content));
     api.on('subagent_spawned', (event, ctx) => guard.spawned(event.childSessionKey, ctx?.requesterSessionKey ?? event.requesterSessionKey ?? ctx?.sessionKey));

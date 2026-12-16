@@ -62,16 +62,22 @@ OUT="build/release/$TAG"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 FILES=(
-  "build/VOLM-Voice-$VERSION.dmg"
-  "windows/dist/VOLM-Voice-$VERSION-setup.exe"
-  "windows/dist/VOLM-Voice-$VERSION-amd64.deb"
-  "windows/dist/VOLM-Voice-$VERSION-arm64.deb"
+  "build/Monica-$VERSION.dmg"
+  "windows/dist/Monica-$VERSION-setup.exe"
+  "windows/dist/Monica-$VERSION-amd64.deb"
+  "windows/dist/Monica-$VERSION-arm64.deb"
 )
 for file in "${FILES[@]}"; do
   [[ -f "$file" ]] || fail "missing $file"
   cp "$file" "$OUT/"
 done
-(cd "$OUT" && shasum -a 256 VOLM-Voice-* > SHA256SUMS.txt)
+# Until 0.3.0 the app was «VOLM Voice», and a 0.2.0 only updates from files with that name. Once nobody is left
+# on it, these copies can go.
+for file in "$OUT"/Monica-*; do
+  name="$(basename "$file")"
+  cp -c "$file" "$OUT/VOLM-Voice-${name#Monica-}" 2>/dev/null || cp "$file" "$OUT/VOLM-Voice-${name#Monica-}"
+done
+(cd "$OUT" && shasum -a 256 Monica-* VOLM-Voice-* > SHA256SUMS.txt)
 
 cat > "$OUT/notes.md" <<NOTES
 $NOTES
@@ -80,14 +86,14 @@ $NOTES
 
 | Sistema | Archivo |
 | --- | --- |
-| macOS 26, Apple Silicon e Intel | \`VOLM-Voice-$VERSION.dmg\` |
-| Windows 10 y 11, 64 bits | \`VOLM-Voice-$VERSION-setup.exe\` |
-| Linux x64 (Ubuntu, Debian…) | \`VOLM-Voice-$VERSION-amd64.deb\` |
-| Linux ARM64 | \`VOLM-Voice-$VERSION-arm64.deb\` |
+| macOS 26, Apple Silicon e Intel | \`Monica-$VERSION.dmg\` |
+| Windows 10 y 11, 64 bits | \`Monica-$VERSION-setup.exe\` |
+| Linux x64 (Ubuntu, Debian…) | \`Monica-$VERSION-amd64.deb\` |
+| Linux ARM64 | \`Monica-$VERSION-arm64.deb\` |
 
-Mónica piensa con [OpenClaw](https://github.com/openclaw/openclaw): si no lo tienes, lo instala ella. Su cerebro se elige en la ventana Cerebro de Mónica, iniciando sesión con OpenRouter (gratis), ChatGPT o Claude, sin pegar claves. Los instaladores no están firmados: la primera vez, Windows SmartScreen avisa («Más información» › «Ejecutar de todas formas») y macOS bloquea la app (Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente»). En Linux: \`sudo apt install ./VOLM-Voice-$VERSION-amd64.deb\`.
+Mónica piensa con [OpenClaw](https://github.com/openclaw/openclaw): si no lo tienes, lo instala ella. Su cerebro se elige en la ventana Cerebro de Mónica, entrando con una cuenta gratuita de OpenRouter, sin pegar claves. Al arrancar instala en OpenClaw su protección contra borrados y reinicia el Gateway una vez. Los instaladores no están firmados: la primera vez, Windows SmartScreen avisa («Más información» › «Ejecutar de todas formas») y macOS bloquea la app (Ajustes del Sistema › Privacidad y seguridad › «Abrir igualmente»). En Linux: \`sudo apt install ./Monica-$VERSION-amd64.deb\`.
 
-Cómo instalar y configurar: [README](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/README.md) y [Windows y Linux](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/windows/README.md). \`SHA256SUMS.txt\` tiene las sumas de comprobación.
+Cómo instalar y configurar: [README](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/README.md) y [Windows y Linux](https://github.com/danielcaceresinvest/monica-ia/blob/$TAG/windows/README.md). \`SHA256SUMS.txt\` tiene las sumas de comprobación. Los archivos \`VOLM-Voice-…\` son los mismos con el nombre antiguo: sirven para que la 0.2.0 se actualice sola.
 NOTES
 
 echo "== $OUT"
@@ -100,6 +106,6 @@ fi
 FLAGS=(--latest)
 if [[ $PRE == 1 ]]; then FLAGS=(--prerelease --latest=false); fi
 gh release create "$TAG" --target "$SHA" --title "Mónica $VERSION" --notes-file "$OUT/notes.md" "${FLAGS[@]}" \
-  "$OUT"/VOLM-Voice-* "$OUT/SHA256SUMS.txt"
+  "$OUT"/Monica-* "$OUT"/VOLM-Voice-* "$OUT/SHA256SUMS.txt"
 git fetch -q origin --tags
 echo "published $TAG"

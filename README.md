@@ -99,13 +99,15 @@ Los instaladores de cada versión están en [**Releases**](https://github.com/da
 
 | Sistema | Archivo | Cómo se instala |
 | --- | --- | --- |
-| macOS 26 (Apple Silicon e Intel) | `VOLM-Voice-<versión>.dmg` | Arrastra VOLM Voice a Aplicaciones. |
-| Windows 10 y 11 (64 bits) | `VOLM-Voice-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
-| Linux x64 / ARM64 (Ubuntu, Debian…) | `VOLM-Voice-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./VOLM-Voice-<versión>-amd64.deb` |
+| macOS 26 (Apple Silicon e Intel) | `Monica-<versión>.dmg` | Arrastra Mónica a Aplicaciones. |
+| Windows 10 y 11 (64 bits) | `Monica-<versión>-setup.exe` | Ábrelo; se instala para tu usuario. |
+| Linux x64 / ARM64 (Ubuntu, Debian…) | `Monica-<versión>-amd64.deb` / `-arm64.deb` | `sudo apt install ./Monica-<versión>-amd64.deb` |
 
 Mónica piensa con **OpenClaw**. Si no lo tienes, la propia Mónica lo instala. En su ventana **Cerebro de Mónica** (menú › Cerebro de Mónica…) pulsas **Entrar con OpenRouter** y entras en el navegador con una cuenta gratuita, sin pegar claves. El plan gratis de OpenRouter da 50 peticiones al día; una pregunta gasta una o varias. En «Avanzado» hay otras opciones gratis: Ollama, en tu propio ordenador, y Groq y Gemini, con una clave gratuita. Detalles en [`windows/README.md`](windows/README.md#cerebro-openclaw-y-el-modelo).
 
 Los instaladores no están firmados. La primera vez, Windows SmartScreen avisa: pulsa «Más información» y «Ejecutar de todas formas». macOS bloquea la app: ve a Ajustes del Sistema › Privacidad y seguridad y pulsa «Abrir igualmente».
+
+Hasta la 0.3.0, la app se llamaba «VOLM Voice». Sus carpetas de datos, los enlaces `volm-voice://` y la orden `volm-voice` de Linux conservan ese nombre, para que nadie pierda sus ajustes al actualizar.
 
 Qué cambia en cada versión: [CHANGELOG.md](CHANGELOG.md).
 
@@ -134,15 +136,15 @@ El resto de este documento es para el Mac. Windows y Linux tienen su propia guí
 git clone https://github.com/danielcaceresinvest/monica-ia.git
 cd monica-ia
 ./make-cert.sh   # una sola vez: certificado local para que macOS recuerde los permisos
-./build.sh       # compila e instala en ~/Applications/VOLM Voice.app
-open ~/Applications/"VOLM Voice.app"
+./build.sh       # compila e instala en ~/Applications/Mónica.app
+open ~/Applications/Mónica.app
 ```
 
 La primera vez macOS pide permiso para el micrófono y el reconocimiento de voz. Mónica aparece en la barra de menús.
 
 `make-cert.sh` crea un certificado autofirmado «VOLM Dev» en tu llavero. Es opcional: sin él la app se firma ad hoc y macOS vuelve a pedir los permisos tras cada compilación.
 
-`./build.sh --dmg` genera `build/VOLM-Voice-<versión>.dmg`, para Apple Silicon e Intel, sin instalar nada en tu Mac y sin las fuentes de pago. Es el `.dmg` que se publica en cada versión.
+`./build.sh --dmg` genera `build/Monica-<versión>.dmg`, para Apple Silicon e Intel, sin instalar nada en tu Mac y sin las fuentes de pago. Es el `.dmg` que se publica en cada versión.
 
 ### Uso
 

@@ -49,14 +49,14 @@ private func release(_ version: String, _ files: [String], base: String = Update
     }
 
     @Test func readsAReleaseTrustingOnlyThisRepository() throws {
-        var json = try JSONSerialization.jsonObject(with: release("0.3.0", ["VOLM-Voice-0.3.0.dmg", "SHA256SUMS.txt"])) as! [String: Any]
+        var json = try JSONSerialization.jsonObject(with: release("0.3.0", ["Monica-0.3.0.dmg", "SHA256SUMS.txt"])) as! [String: Any]
         var assets = json["assets"] as! [[String: Any]]
         assets.append(["name": "evil.dmg", "browser_download_url": "https://example.com/evil.dmg"])
         json["assets"] = assets
         let r = Updates.release(fromJSON: try JSONSerialization.data(withJSONObject: json))!
         #expect(r.version == "0.3.0")
-        #expect(r.assets.map(\.name) == ["VOLM-Voice-0.3.0.dmg", "SHA256SUMS.txt"])
-        #expect(Updates.dmg(in: r)?.name == "VOLM-Voice-0.3.0.dmg")
+        #expect(r.assets.map(\.name) == ["Monica-0.3.0.dmg", "SHA256SUMS.txt"])
+        #expect(Updates.dmg(in: r)?.name == "Monica-0.3.0.dmg")
         json["prerelease"] = true
         #expect(Updates.release(fromJSON: try JSONSerialization.data(withJSONObject: json)) == nil)
         json["prerelease"] = false
@@ -65,23 +65,31 @@ private func release(_ version: String, _ files: [String], base: String = Update
     }
 
     @Test func readsSumsNotesAndTheSwapScript() {
-        let sums = "\(String(repeating: "a", count: 64))  VOLM-Voice-0.3.0.dmg\n\(String(repeating: "B", count: 64)) *other.exe\n"
-        #expect(Updates.sum(in: sums, for: "VOLM-Voice-0.3.0.dmg") == String(repeating: "a", count: 64))
+        let sums = "\(String(repeating: "a", count: 64))  Monica-0.3.0.dmg\n\(String(repeating: "B", count: 64)) *other.exe\n"
+        #expect(Updates.sum(in: sums, for: "Monica-0.3.0.dmg") == String(repeating: "a", count: 64))
         #expect(Updates.sum(in: sums, for: "other.exe") == String(repeating: "b", count: 64))
         #expect(Updates.sum(in: sums, for: "nope") == nil)
         #expect(Updates.plainNotes("## Añadido\n\n- **Cerebro** sin `claves`.\n- Ver [detalles](https://x).\n") == "Añadido\n\n• Cerebro sin claves.\n• Ver detalles.")
-        let script = Updates.swapScript(pid: 42, staged: "/Applications/.VOLM Voice.update.app", app: "/Applications/VOLM Voice.app")
+        let script = Updates.swapScript(pid: 42, staged: "/Applications/.Mónica.update.app", app: "/Applications/Mónica.app")
         #expect(script.contains("while kill -0 42"))
-        #expect(script.contains("mv '/Applications/.VOLM Voice.update.app' '/Applications/VOLM Voice.app'"))
-        #expect(script.hasSuffix("open '/Applications/VOLM Voice.app'"))
+        #expect(script.contains("mv '/Applications/.Mónica.update.app' '/Applications/Mónica.app'"))
+        #expect(script.hasSuffix("open '/Applications/Mónica.app'"))
+    }
+
+    @Test func givesTheAppItsNewName() {
+        let script = Updates.renameScript(pid: 42, from: "/Applications/VOLM Voice.app", to: "/Applications/Mónica.app", arguments: ["--open-at-login"])
+        #expect(script.contains("kill -0 42"))
+        // Another one with the new name is left alone.
+        #expect(script.contains("[ -e '/Applications/Mónica.app' ] || mv '/Applications/VOLM Voice.app' '/Applications/Mónica.app'"))
+        #expect(script.hasSuffix("open '/Applications/Mónica.app' --args '--open-at-login'"))
     }
 
     @Test func findsANewerReleaseAndDownloadsIt() async throws {
         let dmg = Data(repeating: 9, count: 300_000)
         let base = "https://fake.github/d/"
         FakeGitHub.routes = [
-            "/releases/latest": (200, release("0.3.0", ["VOLM-Voice-0.3.0.dmg", "SHA256SUMS.txt"], base: base)),
-            "/d/v0.3.0/VOLM-Voice-0.3.0.dmg": (200, dmg),
+            "/releases/latest": (200, release("0.3.0", ["Monica-0.3.0.dmg", "SHA256SUMS.txt"], base: base)),
+            "/d/v0.3.0/Monica-0.3.0.dmg": (200, dmg),
         ]
         let r = try await Updates.fetchLatest(api: URL(string: "https://fake.github/releases/latest")!, assetPrefix: base, session: FakeGitHub.session)
         #expect(r?.version == "0.3.0")

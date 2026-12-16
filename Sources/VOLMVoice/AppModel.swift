@@ -73,7 +73,7 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func start() {
-        Log.write("--- VOLM Voice start")
+        Log.write("--- Mónica start")
         Fonts.register()
         applyPrefs()
         controller.effects = self
@@ -86,6 +86,8 @@ final class AppModel: ObservableObject, @preconcurrency ConversationEffects {
             startDemo()
             return
         }
+        if OldName.rename() { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { OldName.retire() }
 
         bridge.onUp = { [weak self] in guard let self else { return }; self.controller.bridgeChanged(up: true, at: self.now) }
         bridge.onDown = { [weak self] in guard let self else { return }; self.controller.bridgeChanged(up: false, at: self.now) }

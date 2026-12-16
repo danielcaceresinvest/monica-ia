@@ -1,6 +1,6 @@
 import type { CardKind, ToolFlavor } from '../core';
 
-// Line icons on a 24 px grid, drawn for VOLM Voice in the spirit of the SF Symbols the Mac app uses.
+// Line icons on a 24 px grid, drawn for Mónica in the spirit of the SF Symbols the Mac app uses.
 const PATHS: Record<string, string> = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.8 3.9 5.8 3.9 9s-1.3 6.2-3.9 9c-2.6-2.8-3.9-5.8-3.9-9S9.4 5.8 12 3z"/>',
   envelope: '<rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m4 7 8 6 8-6"/>',

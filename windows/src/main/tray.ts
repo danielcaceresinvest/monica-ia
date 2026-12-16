@@ -103,7 +103,7 @@ export class TrayMenu {
       { label: 'Buscar actualizaciones…', click: () => a.openUpdate(true) },
       { label: 'Ver registro', click: () => a.openLog() },
       { type: 'separator' },
-      { label: 'Salir de VOLM Voice', click: () => a.quit() },
+      { label: 'Salir de Mónica', click: () => a.quit() },
     ];
     this.tray.setContextMenu(Menu.buildFromTemplate(items));
   }

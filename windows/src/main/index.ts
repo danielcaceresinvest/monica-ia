@@ -5,19 +5,17 @@ import { Interface } from './ui';
 import { SCHEME, linkFromArgv } from './links';
 import { Log } from './log';
 
-// The same Windows app id as the installer, so notifications and the taskbar group under VOLM Voice.
+// The same Windows app id as the installer, so notifications and the taskbar group under Mónica.
 app.setAppUserModelId('studio.volm.voice');
 // Mónica's voice plays through the same audio stack the mic is captured with, so the echo canceller hears it.
 app.commandLine.appendSwitch('enable-features', 'ChromeWideEchoCancellation');
 
 // Development hooks: a separate profile, and the fake OpenClaw instead of the real one.
-// On a Mac the native app already owns "VOLM Voice"; this build must never touch its config.json.
-const profile =
-  process.env.VOLM_USER_DATA ?? (process.platform === 'darwin' ? path.join(app.getPath('appData'), 'VOLM Voice (Electron)') : null);
-if (profile) {
-  app.setPath('userData', profile);
-  app.setAppLogsPath(path.join(profile, 'logs'));
-}
+// Until 0.3.0 the app was called «VOLM Voice»: the settings stay where they were.
+// On a Mac the native app already owns that folder; this build must never touch its config.json.
+const profile = process.env.VOLM_USER_DATA ?? path.join(app.getPath('appData'), process.platform === 'darwin' ? 'VOLM Voice (Electron)' : 'VOLM Voice');
+app.setPath('userData', profile);
+app.setAppLogsPath(path.join(profile, 'logs'));
 if (process.argv.includes('--fake-openclaw')) {
   process.env.VOLM_OPENCLAW = JSON.stringify(['node', path.join(__dirname, '..', 'scripts', 'fake-openclaw.mjs')]);
 }
@@ -78,7 +76,9 @@ if (!app.requestSingleInstanceLock()) {
 
   if (app.isPackaged) {
     app.setAsDefaultProtocolClient(SCHEME);
-  } else if (process.argv[1]) {
+  } else if (process.argv[1] && process.platform !== 'darwin' && !process.env.VOLM_USER_DATA) {
+    // Not on a Mac, where the links belong to the native app, nor from a test profile: the system would keep
+    // sending them here after this run ends.
     app.setAsDefaultProtocolClient(SCHEME, process.execPath, [path.resolve(process.argv[1])]);
   }
 

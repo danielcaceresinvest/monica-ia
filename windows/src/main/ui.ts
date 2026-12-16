@@ -216,7 +216,7 @@ export class Interface {
       width: 640,
       height: 760,
       minWidth: 560,
-      title: 'Ajustes de VOLM Voice',
+      title: 'Ajustes de Mónica',
       autoHideMenuBar: true,
       icon: path.join(this.paths.resources, 'icon.png'),
       webPreferences: this.webPreferences('settings.js'),

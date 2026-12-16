@@ -16,7 +16,13 @@ final class IslandViewModel: ObservableObject {
     }
     /// How the next layout change moves: bouncy when opening, no overshoot when closing.
     private(set) var animation = IslandMetrics.settle
-    @Published var subtitles = Subtitles(status: "Conectando") { didSet { followWords() } }
+    @Published var subtitles = Subtitles(status: "Conectando") {
+        didSet {
+            // Hers wait for yours to leave before they take their place.
+            if subtitles.you.isEmpty, !oldValue.you.isEmpty, !subtitles.her.isEmpty { animation = IslandMetrics.settle.delay(0.34) }
+            followWords()
+        }
+    }
     /// When each word lights up.
     private(set) var yourWords = WordTrack(.heard)
     private(set) var herWords = WordTrack(.spoken)
@@ -38,6 +44,9 @@ enum IslandMetrics {
     static let panelSize = CGSize(width: 580, height: 480)
     static let openWidth: CGFloat = 430
     static let textWidth: CGFloat = 362
+    static let yourSize: CGFloat = 13
+    static let herSize: CGFloat = 17
+    static let herLines = 4
     /// How high the light can reach.
     static let lightHeight: CGFloat = 148
     /// Opening bounces. Closing must not: any overshoot would pull the island in behind the notch.
@@ -180,7 +189,9 @@ struct IslandView: View {
 
     /// Changes when the island needs another line, so height changes spring instead of jumping.
     private var layoutKey: Int {
-        (vm.subtitles.you.isEmpty ? 0 : 1) + (vm.subtitles.you.count / 52) * 2 + (vm.subtitles.her.isEmpty ? 0 : 100) + (vm.subtitles.her.count / 40) * 200
+        let width = IslandMetrics.textWidth
+        return SplitText.rows(vm.yourWords.words, size: IslandMetrics.yourSize, lines: YourWords.lines, width: width)
+            + SplitText.rows(vm.herWords.words, size: IslandMetrics.herSize, lines: IslandMetrics.herLines, width: width) * 100
             + (vm.subtitles.card.map { 10_000 + ($0.needsAnswer ? 10_000 : 0) + $0.detail.count / 40 * 20_000 } ?? 0)
     }
 
@@ -196,13 +207,11 @@ struct IslandView: View {
             if open {
                 VStack(spacing: 8) {
                     if !vm.subtitles.you.isEmpty {
-                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: 13)
-                            .frame(width: textWidth)
+                        YourWords(words: vm.yourWords.words, listening: vm.state == .listening, size: IslandMetrics.yourSize, width: textWidth)
                             .transition(.split)
                     }
                     if !vm.subtitles.her.isEmpty {
-                        HerWords(words: vm.herWords.words, size: 17, lines: 4)
-                            .frame(width: textWidth)
+                        HerWords(words: vm.herWords.words, size: IslandMetrics.herSize, lines: IslandMetrics.herLines, width: textWidth)
                             .transition(.split)
                     }
                     if let card = vm.subtitles.card {

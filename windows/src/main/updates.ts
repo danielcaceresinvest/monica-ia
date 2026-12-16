@@ -77,11 +77,11 @@ export function releaseFromJson(json: unknown, assetPrefix = ASSET_PREFIX): Rele
 export function assetFor(release: Release, platform: NodeJS.Platform, arch: string): ReleaseAsset | null {
   const pattern =
     platform === 'win32'
-      ? /^VOLM-Voice-.+-setup\.exe$/
+      ? /^Monica-.+-setup\.exe$/
       : platform === 'linux'
-        ? new RegExp(`^VOLM-Voice-.+-${arch === 'arm64' ? 'arm64' : 'amd64'}\\.deb$`)
+        ? new RegExp(`^Monica-.+-${arch === 'arm64' ? 'arm64' : 'amd64'}\\.deb$`)
         : platform === 'darwin'
-          ? /^VOLM-Voice-.+\.dmg$/
+          ? /^Monica-.+\.dmg$/
           : null;
   return (pattern && release.assets.find((a) => pattern.test(a.name))) ?? null;
 }
