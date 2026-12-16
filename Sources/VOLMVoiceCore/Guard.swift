@@ -10,8 +10,9 @@ public enum Guard {
     public enum State: Equatable, Sendable { case on, off, failed, noOpenClaw }
 
     /// `source` is the folder with the plugin this version of the app carries; `session`, Mónica's
-    /// conversation, the only one the guard looks after.
-    public static func ensure(_ cli: OpenClawCLI, source: URL, session: String, log: @escaping @Sendable (String) -> Void) async -> State {
+    /// conversation, the only one the guard looks after. `patience` is how many seconds the Gateway has to
+    /// come back with the guard in it: it first finishes what it is doing.
+    public static func ensure(_ cli: OpenClawCLI, source: URL, session: String, patience: Double = 120, log: @escaping @Sendable (String) -> Void) async -> State {
         guard let package = try? JSONSerialization.jsonObject(with: Data(contentsOf: source.appendingPathComponent("package.json"))) as? [String: Any],
               let wanted = package["version"] as? String else {
             log("guard: this app does not carry it (\(source.path))")
@@ -22,40 +23,41 @@ public enum Guard {
             log("guard: turned off in OpenClaw; leaving it so")
             return .off
         }
-        let version = await loaded(cli)
-        let sessions = (entry?["config"] as? [String: Any])?["sessions"] as? [String] ?? []
-        let listens = sessions.contains(session)
-        if version == wanted, listens { return .on }
+        // The guard itself answers, from inside the Gateway that is running: the only proof that it is in force.
+        func inForce() async -> Bool {
+            let status = Brains.parseJSONTail(await cli.run(["gateway", "call", "\(id).status", "--json"], timeout: 30).stdout) as? [String: Any]
+            return status?["version"] as? String == wanted && (status?["sessions"] as? [String] ?? []).contains(session)
+        }
+        if await inForce() { return .on }
 
         func step(_ args: [String]) async -> Bool {
             let result = await cli.run(args, timeout: 120)
             if result.code != 0 { log("guard: openclaw \(args[0]) \(args[1]) failed: \("\(result.stdout)\n\(result.stderr)".trimmingCharacters(in: .whitespacesAndNewlines).suffix(400))") }
             return result.code == 0
         }
-        if version != wanted {
+        let found = Brains.parseJSONTail(await cli.run(["plugins", "inspect", id, "--json"], timeout: 60).stdout) as? [String: Any]
+        let plugin = found?["plugin"] as? [String: Any]
+        if plugin?["version"] as? String != wanted || plugin?["status"] as? String != "loaded" {
             // --force: it comes from this app and not from OpenClaw's catalogue, and it may be replacing an older one.
             guard await step(["plugins", "install", source.path, "--force", "--accept-capabilities"]) else { return .failed }
         }
-        if !listens {
+        if !((entry?["config"] as? [String: Any])?["sessions"] as? [String] ?? []).contains(session) {
             // Until this is saved it protects every conversation, which is the safe way round.
             let list = (try? JSONSerialization.data(withJSONObject: [session], options: .withoutEscapingSlashes)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
             guard await step(["config", "set", "plugins.entries.\(id).config.sessions", list, "--json"]) else { return .failed }
         }
-        let after = await loaded(cli)
-        guard after == wanted else {
-            log("guard: installed, but OpenClaw does not load it (\(after ?? "nothing"))")
-            return .failed
-        }
-        // The Gateway that is running loads it when it starts; --safe waits for whatever it is doing.
+        // A Gateway loads its plugins when it starts; --safe waits for whatever it is doing.
+        log("guard: restarting the Gateway to put it in force")
         guard await step(["gateway", "restart", "--safe"]) else { return .failed }
+        let until = Date(timeIntervalSinceNow: patience)
+        while !(await inForce()) {
+            guard Date() < until else {
+                log("guard: installed, but the Gateway does not run it")
+                return .failed
+            }
+            try? await Task.sleep(for: .seconds(min(3, patience / 4)))
+        }
         log("guard: \(wanted) protects \(session)")
         return .on
-    }
-
-    /// The version OpenClaw loads, if it loads one.
-    private static func loaded(_ cli: OpenClawCLI) async -> String? {
-        let result = await cli.run(["plugins", "inspect", id, "--json"], timeout: 60)
-        let plugin = (Brains.parseJSONTail(result.stdout) as? [String: Any])?["plugin"] as? [String: Any]
-        return plugin?["status"] as? String == "loaded" ? plugin?["version"] as? String : nil
     }
 }
